@@ -1416,8 +1416,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
     setEncounterTransition({ active: true, variant });
     setTimeout(() => {
       dispatch(prev => spawnOverworldEncounter(prev, forcedPokemonId, forceShiny, trainerChallengeName));
-    }, 240);
-    setTimeout(() => setEncounterTransition(null), 580);
+    }, 320);
+    setTimeout(() => setEncounterTransition(null), 740);
   };
 
   const handleOverworldStep = () => {
@@ -3239,8 +3239,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                       setEncounterTransition({ active: true, variant: 'boss' });
                       setTimeout(() => {
                         dispatch(prev => spawnTrainerDuel(prev, challenger, teamIds, reward));
-                      }, 240);
-                      setTimeout(() => setEncounterTransition(null), 580);
+                      }, 320);
+                      setTimeout(() => setEncounterTransition(null), 740);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-xs cursor-pointer transition active:scale-95 shadow"
                   >

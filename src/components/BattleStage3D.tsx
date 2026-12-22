@@ -698,7 +698,7 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.92;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -719,12 +719,18 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     const enemyHoloTex = createPixelHoloTexture(palette.pedestalGlow);
     const jumboScreenTex = createPixelJumboScreenTexture(palette);
 
-    // 5. Balanced 3-Point Lighting Rig (preserves true saturated Pokémon colors without washing out)
-    const hemiLight = new THREE.HemisphereLight(palette.ambientLight, palette.groundOuter, 0.68);
+    // 5. Balanced 3-Point Lighting Rig (true saturated Pokémon colors + real-time Day/Dawn/Dusk/Night mood)
+    const isDayNow = timeOfDay === 'day';
+    const isNightNow = timeOfDay === 'night';
+    const hemiLight = new THREE.HemisphereLight(
+      isNightNow ? 0x334155 : isDayNow ? 0xe0f2fe : palette.ambientLight,
+      palette.groundOuter,
+      isNightNow ? 0.5 : 0.58
+    );
     hemiLight.position.set(0, 25, 0);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(palette.sunLight, 1.35);
+    const dirLight = new THREE.DirectionalLight(isNightNow ? 0x93c5fd : 0xfffbeb, isNightNow ? 0.9 : 1.22);
     dirLight.position.set(9, 18, 10);
     dirLight.castShadow = !isSoftwareGl;
     dirLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
@@ -740,7 +746,7 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(palette.pedestalGlow, 0.55);
+    const rimLight = new THREE.DirectionalLight(0xe2e8f0, 0.32);
     rimLight.position.set(-11, 8, -12);
     scene.add(rimLight);
 

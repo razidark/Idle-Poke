@@ -932,17 +932,19 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     const width = container.clientWidth || 720;
     const height = container.clientHeight || 420;
 
-    // 1. Scene, Sky & Atmosphere
+    // 1. Scene, Sky & Atmosphere (follows real time of day: bright azure Day, golden Dawn, amber Dusk, starry Night!)
     const scene = new THREE.Scene();
     const skyCol = isNight
-      ? 0x060b19
+      ? 0x091026
       : timeOfDay === 'dusk'
-      ? 0x2e1f3d
+      ? 0xd97706
       : timeOfDay === 'dawn'
-      ? 0x3b2f5e
-      : theme.skyHorizon3D;
+      ? 0xf4a261
+      : theme.isIndoor
+      ? theme.skyHorizon3D
+      : 0x60a5fa;
     scene.background = new THREE.Color(skyCol);
-    scene.fog = new THREE.FogExp2(skyCol, weather === 'Fog' ? 0.036 : isNight ? 0.022 : 0.015);
+    scene.fog = new THREE.FogExp2(skyCol, weather === 'Fog' ? 0.032 : isNight ? 0.018 : 0.009);
 
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 140);
 
