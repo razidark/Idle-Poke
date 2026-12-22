@@ -5,19 +5,18 @@ Este documento mapeia a estrutura de arquivos do projeto **IdlePoke** para facil
 ## 📂 Estrutura de Diretórios
 
 ### 📁 Raiz (Root)
-- `index.html`: Ponto de entrada do HTML.
+- `index.html`: shell de redirecionamento para `/react-version/` (não é o entry do app).
 - `package.json`: Dependências e scripts do projeto.
 - `vite.config.ts`: Configuração do build Vite.
-- `style.css`: Estilos globais e variáveis de design.
+- `style.css`: CSS legado da versão vanilla (não usado pelo build).
 - `README.md`: Documentação geral do projeto.
 - `roadmap.md`: Planejamento de recursos e bugs.
-- `demian_poem.txt`: Arquivo de texto (criado durante interação).
 
 ### 📁 assets/
-- `backgrounds/`: Mapas e ambientes (Kanto, Johto, etc.).
+- `backgrounds/`: não existe na raiz. Os mapas estão em `react-version/public/assets/backgrounds/`.
 - `fonts/`: Fontes personalizadas para o jogo.
 - `other/`: Ícones de redes sociais, avatares e elementos da UI.
-- `sprites/`: Sprites de Pokémon (numerados por ID).
+- `sprites/`: cópia legada de sprites 96x96. A fonte usada pelo app é `react-version/public/assets/sprites/`.
 
 ### 📁 react-version/ (Core do Jogo)
 - **src/**

@@ -38,9 +38,9 @@ This document acts as the master checklist tracking implemented milestones and a
 ## 🔍 Gaps & Missing Features (What We Don't Have Yet)
 
 ### 1. Region Access Extensions (Hoenn, Sinnoh, Unova, Kalos, Alola)
-* [ ] **Map coordinates:** While `routes.js` contains route details for Hoenn, Sinnoh, Unova, Kalos, and Alola, the coordinates database `MAP_COORDINATES` in [MapPanel.tsx](file:///g:/RZL APPS/IdlePoke/react-version/src/components/MapPanel.tsx) only supports Kanto and Johto.
-* [ ] **Visual Map Assets:** Missing realistic/neon map wallpaper assets for the maps beyond Kanto and Johto.
-* [ ] **Region Select list:** The selector in the Travel Map sidebar is hardcoded to `['Kanto', 'Johto']`.
+* [ ] **Map coordinates:** While `routes.js` contains route details for Hoenn, Sinnoh, Unova, Kalos, and Alola, the coordinates database `MAP_COORDINATES` in [MapPanel.tsx](file:///g:/RZL APPS/IdlePoke/react-version/src/components/MapPanel.tsx) only supports **Kanto**.
+* [ ] **Visual Map Assets:** Missing realistic/neon map wallpaper assets beyond **Kanto** (only Kanto has `MAP_COORDINATES`; Johto onward has no coordinate map).
+* [x] **Region Select list:** The selector in the Travel Map sidebar already lists all 7 regions (`MapPanel.tsx:280`); only the coordinate map is Kanto-only.
 
 ### 2. Auto-Sorting Team (Manage Team Roster)
 * [x] **Auto-Ordering buttons:** `sortActiveTeam` is wired into the Roster Party header (Level / IV / Power / Dex#) — see `App.tsx`.
@@ -49,7 +49,7 @@ This document acts as the master checklist tracking implemented milestones and a
 * [x] **Manual Move triggers:** `AppMoveButton` renders a click-to-activate move board with PP and cooldown meters calling `clickMove` — see `App.tsx` / `usePokeState.ts`.
 
 ### 4. Rod / Fishing Progression System
-* [ ] **Rod Purchases:** Although water/fishing routes exist, there is no rod item system (Old Rod, Good Rod, Super Rod) in the Shop to gating water routes.
+* [x] **Rod Purchases:** `buyRod` exists (`usePokeState.ts:742`) and Old Rod sells for ¤200 (`MartPanel.tsx:66,435`).
 
 ### 5. Mega Evolutions
-* [ ] **Permanent Mega forms:** The game database supports Mega Evolutions, but we don't have the level 100 evolution triggers or the "Evolve Mega" button to convert fully-trained Pokémon.
+* [x] **Permanent Mega forms:** `MEGA_ELIGIBLE` (`usePokeState.ts:17`), level-100 handling in `evolveTeamPokemon` (`:978`, `:1064`) and a "Mega Evolve →" button (`TeamPanel.tsx:282`).

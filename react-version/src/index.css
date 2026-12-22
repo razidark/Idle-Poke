@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&family=Inter:wght@300;400;600;800;900&family=Press+Start+2P&family=JetBrains+Mono:wght@400;700&display=swap');
 
 /* Ensure Tailwind v4 scans the React source for utility generation
    (dev server's auto-detection is unreliable for the .tsx files). */

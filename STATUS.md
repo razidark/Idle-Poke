@@ -2,10 +2,10 @@
 
 > **Purpose:** Single source of truth for the state of the IdlePoke game, what has been
 > fixed/improved, known gotchas, and next steps. Written for future sessions/engagements.
-> **Last updated:** 2026-11-19
+> **Last updated:** 2026-12-04
 >
 > Companion docs (keep in sync): `README.md` (credits/changelog), `STRUCTURE.md`
-> (file tree, PT), `roadmap.md` (feature checklist), `session-ses_*.md` (prior chat log).
+> (file tree, PT), `roadmap.md` (feature checklist).
 
 ---
 
@@ -16,18 +16,15 @@ npm install            # deps are at project ROOT (not in react-version/)
 npm run dev            # Vite dev server
 ```
 
-- Open **http://localhost:5173/** → root `index.html` does `window.location.replace('/react-version/')`.
+- Open **http://127.0.0.1:5182/** — `vite.config.ts` sets `root: './react-version'`, port 5182 and `strictPort`.
 - The **live game is `react-version/`** (React 19 + Vite + TypeScript). The root `public/`
   + `style.css` are an **abandoned vanilla-JS legacy version** — ignore them.
 - Save/profile data persists in `localStorage`.
 
 ### ⚠️ Dev-server port pitfall (cost real time once)
-- Two `vite` servers can run at once (old session on 5173, new on 5174). If the UI looks
-  "unstyled/broken", you may be on a **stale server**. Kill strays and confirm one server:
-  ```bash
-  Get-NetTCPConnection -LocalPort 5173,5174   # see what's bound
-  # kill stray node processes, then start ONE fresh `npm run dev`
-  ```
+- The port is **5182** and `strictPort` is on: if something else holds it, `npm run dev` fails
+  instead of silently moving. If the UI looks unstyled, you are probably on a stale server (the
+  old 5173 instance) — kill strays and start one fresh `npm run dev`.
 - Always verify against the **dev server**, not the production build (see §2).
 
 ---
@@ -43,15 +40,12 @@ npm run dev            # Vite dev server
   - All classes now generate correctly in dev (verified). `index.css` still holds the
     hand-written theme variables (`[data-theme=...]`), type colors, route backgrounds, and
     animations — these are preserved alongside Tailwind.
-- **`npm run build` is currently broken for the game.** Vite's root is the project root, whose
-  `index.html` is only the redirect shell, so the production build transforms ~4 modules and
-  emits a 68 KB CSS that does **not** bundle the React app. The **dev server is the validated
-  runtime**. Do not trust `npm run build` output to validate React changes. (Fixing the build
-  to target `react-version/` is a worthwhile future task — see §5.)
-- **Sprites are local now.** `react-version/src/data/db.js` was repointed from the
-  `img.pokemondb.net` CDN to `/assets/sprites/...` (local copies already existed from
-  `download_sprites.cjs`). 24 Gen-5 form variants that were never downloaded fall back to a
-  Poké Ball SVG via a global `img` error listener in `App.tsx`.
+- **Build works.** `vite.config.ts` sets `root: './react-version'`, so `npm run build` emits
+  the full React app to `react-version/dist/` (2.310 modules; JS 1,177 kB / gzip 235 kB). One
+  warning remains: a single chunk above 500 kB (no code splitting yet).
+- **Sprites are partially local.** Only 228/895 entries point to local files
+  (`assets/sprites/NNN.png`); the other 667 still use PokeAPI remote URLs. There is **no**
+  global image-error fallback — a missing sprite shows the browser's broken-image icon.
 - **Evolution levels are per-Pokémon and intentional** — they live in `data/evolutions.js`.
   Do **NOT** touch them (user明确要求保留).
 - **Pixel-art shape safety:** every Pokémon/trainer `<img>` uses `object-contain pixelated`.
@@ -62,7 +56,7 @@ npm run dev            # Vite dev server
 
 ## 3. Work completed
 
-### Prior session (see `session-ses_*.md`)
+### Prior session (no separate log file — this section is the record)
 - **Bug:** shininess randomized on every save/load (`p.shiny` vs `isShiny`) → fixed in `usePokeState.ts`.
 - **Bug:** starter never had real perfect IVs + data lost on reload → `createProfile` sets `ivs` all 31 and persists full starter.
 - **Bug:** EXP Candy computed wrong stats (ignored IVs/EVs/nature, skipped spAtk/spDef) → `buyCandy` now uses `recalculatePokemonStats` + full HP refill.
@@ -72,7 +66,7 @@ npm run dev            # Vite dev server
 - **Bug:** `PokedexDetailModal` imported non-existent `getSpeciesLearnset` → swapped to `getLearnableMoves`.
 - **Feature:** wired existing `sortActiveTeam` into Roster Party header (Level/IV/Power/Dex#).
 - **Cleanup:** removed dead `LocationsPanel.tsx`, `Window.tsx`; unused `App.tsx` imports/consts; `usePokeState.ts` helpers `getHpValue`/`getStatValue`.
-- **Assets:** repointed sprites to local `/assets/sprites/`; added global image-error Poké Ball fallback.
+- **Assets:** sprites partially repointed to local files (228/895 entries). The Poké Ball fallback described here does **not** exist.
 
 ### This session (UI/UX overhaul + foundation fix)
 - **Foundation:** installed & wired Tailwind v4 (see §2) — revived the 3-column dashboard layout.
@@ -96,13 +90,13 @@ npm run dev            # Vite dev server
   crossed corner plates and the ATB   bars.
 - **Removed the mock chat feed:** `ChatPanel.tsx` (simulated trainers + fake messages + fake bot
   replies — the only mock/simulated data in the app) was deleted and its left column removed.
-  No mock data remains. Layout rebalanced to a clean **2-column** grid (`md:col-span-8` battle
-  center / `md:col-span-4` roster) instead of the old 3-column-with-chat.
+  No mock data remains. Layout is a **3-column** grid on `md+` (`md:col-span-3 / 6 / 3`: battle /
+  tabs / roster) and stacks to one column below.
 - **Sizing pass:** normalized the type scale to a consistent rhythm — 8px floor for micro tags
   (starter type, engine subtitle, swap badge), 9px+ for body/labels, 10px+ for modal form
   labels, 11px for footer HUD. Eliminated the `text-[7px]` micro-text.
 - **Responsive pass:** `main` stacks to one scrollable column on `<md` (`overflow-y-auto`) and is
-  the fixed-height 3-col→2-col grid on `md+` (`md:overflow-hidden`); columns `h-auto md:h-full`;
+  the fixed-height 3-column grid on `md+` (`md:overflow-hidden`); columns `h-auto md:h-full`;
   battle arena `h-[150px] md:h-[180px]`; tab content `min-h-[320px] md:min-h-0`; header buttons
   `flex-wrap`; layout capped at `xl:max-w-[1680px] xl:mx-auto` on ultra-wide.
 - **Activity log:** `LogPanel.tsx` created in prior steps; wired this pass into the center tab
@@ -112,12 +106,12 @@ npm run dev            # Vite dev server
 
 ## 4. Known issues / risks
 
-- Production `build` does not bundle the React app (§2). Dev server is the source of truth.
-- `oxlint` still reports only harmless `no-unused-vars` warnings in `App.tsx` (unused hook
-  destructures like `activeBallType`, `chooseStarter`, `autoPotion`, `ShieldAlert` import). Left
-  alone to avoid churn; safe to clean later.
-- `MapPanel` map coordinates only cover Kanto/Johto (per `roadmap.md`); other regions exist in
-  `routes.js` but lack coordinate maps/visual assets.
+- None. The production build bundles the app (§2); `npm run build` exits 0.
+- `oxlint` reports 113 warnings / 0 errors. Most are `no-unused-vars`, spread across `App.tsx`
+  (~30) and the legacy vanilla tree in `public/src/` (~49) — the config has no ignores, so it
+  lints the abandoned legacy code too. Cleaning is optional; there are no errors.
+- `MapPanel` coordinates cover **Kanto only** (`MAP_COORDINATES`); the other 6 regions exist in
+  `routes.js` but have no coordinate map or visual assets.
 - Some `text-[7px]` labels remain inside modals (Create Profile, swap list) — acceptable for
   dense forms, not gameplay-critical.
 
@@ -160,7 +154,7 @@ the original `index.html` / `style.css`:
   save**, **clear game data**. Region select lists all 7 regions.
 
 ### Gaps vs original (to close)
-- [ ] **Weird menus:** our 2-col (battle center + 7-tab bar + roster) still diverges from the
+- [ ] **Weird menus:** our 3-column layout (battle center + 7-tab bar + roster) still diverges from the
   original's logical view-switcher + inv box + console + nav. The **mock chat column was
   removed** (no mock data). The 7-tab center bar is still cramped. Consider a left **view
   switcher** (Routes/Pokemon/Storage/Pokedex) + an **inv/actions** panel + bottom **nav**
@@ -168,8 +162,8 @@ the original `index.html` / `style.css`:
 - [ ] **Missing features:**
   - [ ] **Town Poke Trader** (sell/buy Pokémon) — only Poke Shop exists.
   - [ ] **Settings:** sprite choice (back/front), export/import save UI, clear game data.
-  - [ ] **View Stats** screen (original has one; we have `statistics` in state but no screen).
-  - [ ] **Region select for all 7 regions** (our `MapPanel` is hardcoded to Kanto/Johto coords).
+  - [x] **View Stats** screen — implemented as `components/StatsPanel.tsx`.
+  - [x] **Region select for all 7 regions** — the selector lists all 7; only the coordinate map is Kanto-only.
   - [ ] **Story** system.
 - [ ] **Sizes:** normalize to a consistent scale (avoid the `text-[7–8px]` pixel-font micro
   text); reference the original's 800px / pokeBox 165px / name 18px rhythm.
@@ -179,7 +173,7 @@ the original `index.html` / `style.css`:
 
 - `react-version/src/App.tsx` — root layout, 3-column dashboard, tabs, modals, all wiring.
 - `react-version/src/hooks/usePokeState.ts` — game "brain" (state, saves, combat, catch, candy).
-- `react-version/src/data/db.js` — Pokémon DB + sprite URLs (now local).
+- `react-version/src/data/db.js` — Pokémon DB (895 entries); sprites local for 228, PokeAPI remote for 667.
 - `react-version/src/data/evolutions.js` — **per-Pokémon evolution levels (do not change).**
 - `react-version/src/components/BattleBackground.tsx` — battle arena, sprites, VFX, catch anim.
 - `react-version/src/components/{MapPanel,MartPanel,PokedexPanel,BoxPanel,LogPanel,...}.tsx` — panels.

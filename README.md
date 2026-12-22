@@ -12,7 +12,7 @@ TypeScript rewrite of it (see [Credits](#credits) below).
 
 - **895 Pokémon** with correct National Dex numbers, evolutions, learnsets and stats
 - **Catch** mechanics with Poké Balls, Great Balls, Ultra Balls and Master Balls
-- **Seven regions** — Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos, Alola and Paldea
+- **Seven regions** — Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos and Alola
 - **Battles** — type effectiveness, moves with PP and cooldowns, held items, abilities, natures
 - **Trainers** — gyms, the Elite Four, the Champion, and rival battles
 - **Shiny hunting** with a shiny charm
@@ -28,7 +28,7 @@ TypeScript rewrite of it (see [Credits](#credits) below).
 | Frontend | React 19 + TypeScript |
 | Build | Vite |
 | Styling | Tailwind CSS 4 |
-| State | React Context + `usePokeState` hook |
+| State | `usePokeState` hook (single source of truth; no React Context) |
 | Lint | oxlint |
 | Type check | `tsc --noEmit` (strict) |
 
@@ -47,7 +47,7 @@ npm run dev      # -> http://127.0.0.1:5182
 | Script | Does |
 |---|---|
 | `npm run dev` | Vite dev server |
-| `npm run build` | production build to `dist/` |
+| `npm run build` | production build to `react-version/dist/` |
 | `npm run lint` | oxlint |
 | `npm run preview` | serve the production build |
 | `npx tsc --noEmit` | strict type check (0 errors) |
