@@ -1654,7 +1654,28 @@ export const executeCombatRound = (state: GameState, chosenMoveId?: string): Gam
     const advResult = tryAutoAdvanceRoute(nextState, logs);
     nextState = advResult.state;
 
-    if (nextState.lastCatchAttempt && nextState.lastCatchAttempt.id !== state.lastCatchAttempt?.id) {
+    if (nextState.activeTrainerDuel) {
+      const duel = nextState.activeTrainerDuel;
+      const nextIdx = duel.currentIndex + 1;
+      if (nextIdx < duel.teamIds.length) {
+        const nextId = duel.teamIds[nextIdx];
+        const routeCfg = ROUTES[nextState.currentRoute] || ROUTES[1];
+        const nextLvl = Math.max(2, routeCfg.recommendedLevel + (nextIdx === duel.teamIds.length - 1 ? 1 : 0));
+        const nextPok = generatePokemon(nextId, nextLvl, false, 1);
+        playPokemonCry(nextPok.pokemonId, { pan: 0.32, volume: 0.22 });
+        nextState.enemy = nextPok;
+        nextState.activeTrainerDuel = { ...duel, currentIndex: nextIdx };
+        logs.unshift(`⚡ ${duel.trainerName} enviou ${nextPok.name} (Nv.${nextPok.level})!`);
+      } else {
+        nextState.enemy = null;
+        nextState.activeTrainerDuel = null;
+        nextState.inventory = {
+          ...nextState.inventory,
+          pokeDollars: nextState.inventory.pokeDollars + duel.rewardDollars
+        };
+        logs.unshift(`🏆 Vitória no Duelo contra ${duel.trainerName}! (+₽${duel.rewardDollars.toLocaleString()} de prêmio!)`);
+      }
+    } else if (nextState.lastCatchAttempt && nextState.lastCatchAttempt.id !== state.lastCatchAttempt?.id) {
       nextState.enemy = null;
     } else if (state.settings.battleMode === 'wait') {
       const nextEnemy = spawnEnemy(
@@ -2205,6 +2226,37 @@ export const spawnOverworldEncounter = (
         ? `🏟️ Desafio na Arena: ${newEnemy.name} (Nv.${newEnemy.level}) entrou em combate!`
         : `🌿 Um ${newEnemy.name} selvagem (Nv.${newEnemy.level}) surgiu na grama alta!`,
       ...activeState.logs
+    ].slice(0, 50)
+  };
+};
+
+export const spawnTrainerDuel = (
+  state: GameState,
+  trainerName: string,
+  teamIds: number[],
+  rewardDollars: number
+): GameState => {
+  lastExploreHoldTimestamp = 0;
+  if (state.enemy || !teamIds || teamIds.length === 0) return state;
+
+  const route = ROUTES[state.currentRoute] || ROUTES[1];
+  const firstId = teamIds[0];
+  const level = Math.max(2, route.recommendedLevel + (teamIds.length > 1 ? 0 : 1));
+  const firstPok = generatePokemon(firstId, level, false, 1);
+  playPokemonCry(firstPok.pokemonId, { pan: 0.32, volume: 0.22 });
+
+  return {
+    ...state,
+    enemy: firstPok,
+    activeTrainerDuel: {
+      trainerName,
+      teamIds,
+      currentIndex: 0,
+      rewardDollars
+    },
+    logs: [
+      `⚔️ DUELO DE TREINADOR! ${trainerName} lançou ${firstPok.name} (Nv.${firstPok.level})!`,
+      ...state.logs
     ].slice(0, 50)
   };
 };

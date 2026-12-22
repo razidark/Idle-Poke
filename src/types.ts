@@ -259,6 +259,13 @@ export interface LastCatchAttempt {
   isManual?: boolean;
 }
 
+export interface ActiveTrainerDuel {
+  trainerName: string;
+  teamIds: number[];
+  currentIndex: number;
+  rewardDollars: number;
+}
+
 export interface GameState {
   party: PokemonInstance[];
   pc: PokemonInstance[];
@@ -270,6 +277,7 @@ export interface GameState {
   lastCatchAttempt?: LastCatchAttempt | null;
   activePokemonIndex: number;
   enemy: PokemonInstance | null;
+  activeTrainerDuel?: ActiveTrainerDuel | null;
   logs: string[];
   settings: {
     catchMode: 'All' | 'Uncaught' | 'Shiny' | 'None';

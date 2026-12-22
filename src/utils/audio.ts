@@ -11,7 +11,10 @@ export type BgmTrackId =
   | 'indigo'
   | 'raid'
   | 'center'
-  | 'mart';
+  | 'mart'
+  | 'wild_battle'
+  | 'trainer_battle'
+  | 'boss_battle';
 
 export const BGM_TRACK_NAMES: Record<BgmTrackId, string> = {
   pallet: 'Pallet Town (Nostalgia)',
@@ -24,7 +27,10 @@ export const BGM_TRACK_NAMES: Record<BgmTrackId, string> = {
   indigo: 'Planalto Índigo (Campeão)',
   raid: 'Raid Lendária (Mewtwo & Aves)',
   center: 'Centro Pokémon (Enfermeira Joy)',
-  mart: 'PokéMart (Loja de Kanto)'
+  mart: 'PokéMart (Loja de Kanto)',
+  wild_battle: 'Batalha Selvagem (Kanto)',
+  trainer_battle: 'Duelo de Treinador (VS)',
+  boss_battle: 'Batalha de Líder / Lendário'
 };
 
 // Read initial persisted audio preferences synchronously from localStorage so muted state is active before first tick
@@ -255,6 +261,48 @@ const BGM_SEQUENCES: Record<BgmTrackId, NoteStep[]> = {
     { lead: 698.46, harm: 440.00, bass: 146.83, dur: 0.19 },
     { lead: 587.33, harm: 392.00, bass: 196.00, dur: 0.19 },
     { lead: 659.25, harm: 523.25, bass: 130.81, dur: 0.29 }
+  ],
+  wild_battle: [
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 698.46, harm: 523.25, bass: 164.81, dur: 0.13 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.13 },
+    { lead: 739.99, harm: 554.37, bass: 185.00, dur: 0.13 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 880.00, harm: 659.25, bass: 220.00, dur: 0.15 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.13 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 587.33, harm: 440.00, bass: 146.83, dur: 0.13 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.15 },
+    { lead: 987.77, harm: 739.99, bass: 246.94, dur: 0.18 },
+  ],
+  trainer_battle: [
+    { lead: 523.25, harm: 392.00, bass: 130.81, dur: 0.13 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.16 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 880.00, harm: 659.25, bass: 220.00, dur: 0.15 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.13 },
+    { lead: 698.46, harm: 523.25, bass: 174.61, dur: 0.13 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 587.33, harm: 440.00, bass: 146.83, dur: 0.15 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.13 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.13 },
+    { lead: 1046.50, harm: 783.99, bass: 261.63, dur: 0.2 },
+  ],
+  boss_battle: [
+    { lead: 440.00, harm: 329.63, bass: 110.00, dur: 0.12 },
+    { lead: 523.25, harm: 392.00, bass: 130.81, dur: 0.12 },
+    { lead: 587.33, harm: 440.00, bass: 146.83, dur: 0.12 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.14 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.12 },
+    { lead: 739.99, harm: 554.37, bass: 185.00, dur: 0.12 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.12 },
+    { lead: 880.00, harm: 659.25, bass: 220.00, dur: 0.16 },
+    { lead: 830.61, harm: 622.25, bass: 207.65, dur: 0.12 },
+    { lead: 783.99, harm: 587.33, bass: 196.00, dur: 0.12 },
+    { lead: 659.25, harm: 493.88, bass: 164.81, dur: 0.12 },
+    { lead: 987.77, harm: 739.99, bass: 246.94, dur: 0.18 },
   ]
 };
 

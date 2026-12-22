@@ -19,6 +19,7 @@ import {
   getGameStagesProgress,
   tryAutoAdvanceRoute,
   spawnOverworldEncounter,
+  spawnTrainerDuel,
   incrementOverworldEggSteps,
   setOverworldInteriorActive
 } from '../engine/combat';
@@ -45,6 +46,7 @@ import {
   playDialogueBlipSound,
   playDoorSlideSound,
   getBgmTrackForRoute,
+  setBgmTrack,
   BGM_TRACK_NAMES
 } from '../utils/audio';
 import { AilmentType, BallType, CameraPreset3D, TimeOfDay } from '../types';
@@ -1327,6 +1329,36 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
     return () => setOverworldInteriorActive(false);
   }, [isInteriorActive]);
 
+  // Dynamic Pokémon BGM Switcher: Combat Music (Wild / Trainer Duel / Gym Boss) vs Overworld / Interior Music!
+  useEffect(() => {
+    if (state.healCooldown > 0 || activeInterior === 'pokecenter') {
+      setBgmTrack('center');
+      return;
+    }
+    if (activeInterior === 'pokemart') {
+      setBgmTrack('mart');
+      return;
+    }
+    if (displayedEnemy) {
+      if (state.activeTrainerDuel) {
+        setBgmTrack('trainer_battle');
+      } else if (currentRoute.type === 'gym' || currentRoute.type === 'raid') {
+        setBgmTrack('boss_battle');
+      } else {
+        setBgmTrack('wild_battle');
+      }
+      return;
+    }
+    setBgmTrack(getBgmTrackForRoute(state.currentRoute, currentRoute.type));
+  }, [
+    state.healCooldown,
+    activeInterior,
+    displayedEnemy,
+    state.activeTrainerDuel,
+    state.currentRoute,
+    currentRoute.type
+  ]);
+
   // Close interior automatically if user switches routes or switches to direct Arena mode
   useEffect(() => {
     setActiveInterior(null);
@@ -2517,6 +2549,33 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 {/* Top Broadcast Accent Strip */}
                 <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-rose-500 via-amber-400 to-fuchsia-500 opacity-90" />
 
+                {/* Active Trainer Duel Banner + Remaining PokéBall Roster */}
+                {state.activeTrainerDuel && (
+                  <div className="flex items-center justify-between gap-1.5 mb-1 pb-1 border-b border-zinc-800/90">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
+                      ⚔️ {state.activeTrainerDuel.trainerName}
+                    </span>
+                    <div className="flex items-center gap-0.5 shrink-0" title="Pokémons restantes do Treinador">
+                      {state.activeTrainerDuel.teamIds.map((_, idx) => {
+                        const defeated = idx < state.activeTrainerDuel!.currentIndex;
+                        const active = idx === state.activeTrainerDuel!.currentIndex;
+                        return (
+                          <span
+                            key={idx}
+                            className={`w-2.5 h-2.5 rounded-full border ${
+                              defeated
+                                ? 'bg-zinc-800 border-zinc-600 opacity-45'
+                                : active
+                                ? 'bg-rose-500 border-amber-300 animate-pulse'
+                                : 'bg-red-600 border-white/80'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between mb-1.5 gap-1">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {isSpeciesAlreadyCaught(state, displayedEnemy.pokemonId) && (
@@ -3164,10 +3223,24 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 {activeNpcDialogue.challengePokemonId && (
                   <button
                     onClick={() => {
-                      const targetId = activeNpcDialogue.challengePokemonId;
+                      const targetId = activeNpcDialogue.challengePokemonId!;
                       const challenger = activeNpcDialogue.speaker;
+                      const poolIds = (currentRoute.encounterPool || []).map(e => e.pokemonId);
+                      const partnerId = poolIds.find(id => id !== targetId) || targetId;
+                      const teamIds =
+                        activeNpcDialogue.role === 'gym_leader' && poolIds.length >= 2
+                          ? [poolIds[0], partnerId, targetId]
+                          : [partnerId, targetId];
+                      const reward =
+                        activeNpcDialogue.role === 'gym_leader'
+                          ? 250 + state.currentRoute * 45
+                          : 90 + state.currentRoute * 25;
                       setActiveNpcDialogue(null);
-                      handleOverworldTriggerEncounter(targetId, false, challenger);
+                      setEncounterTransition({ active: true, variant: 'boss' });
+                      setTimeout(() => {
+                        dispatch(prev => spawnTrainerDuel(prev, challenger, teamIds, reward));
+                      }, 240);
+                      setTimeout(() => setEncounterTransition(null), 580);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-xs cursor-pointer transition active:scale-95 shadow"
                   >
