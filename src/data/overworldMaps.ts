@@ -1010,24 +1010,61 @@ function buildOverworldZoneMap(routeId: number): OverworldZoneMap {
       challengePokemonId: route.encounterPool[0]?.pokemonId || 52
     });
   } else {
-    const npcSpot = findNearestWalkable(spawnTile.tx - 2, Math.max(4, spawnTile.tz - 4));
+    // Populate 2-3 iconic Kanto Route Trainers along the path/grass (just like Red/FireRed!)
     const isForest = routeId === 3;
     const isWater = archetype === 'ocean_ice' || archetype === 'river_harbor';
-    npcs.push({
-      id: `trainer_${routeId}`,
-      name: isForest ? 'Caçador de Insetos' : isWater ? 'Pescador de Kanto' : 'Treinador de Rota',
-      role: isForest ? 'ranger' : 'trainer',
-      tx: npcSpot.tx,
-      tz: npcSpot.tz,
-      facingYaw: Math.PI * 0.25,
-      coatHex: isForest ? 0x65a30d : isWater ? 0x0284c7 : 0xea580c,
-      pantsHex: 0x334155,
-      hairHex: 0x451a03,
-      hatHex: isForest ? 0xd97706 : isWater ? 0x0369a1 : 0x2563eb,
-      dialogue: isForest
-        ? 'Você viu algum Pikachu por aqui? Dizem que eles adoram a grama densa desta floresta!'
-        : `Nossos olhos se cruzaram em ${route.cityHub || 'Kanto'}! Vamos batalhar!`,
-      challengePokemonId: route.encounterPool[Math.min(1, route.encounterPool.length - 1)]?.pokemonId
+    const isCave = archetype === 'mountain_cave';
+    const isCity = archetype === 'urban_landmark' || archetype === 'power_plant';
+
+    const trainerTemplates = isForest
+      ? [
+          { name: 'Caçador de Insetos Sammy', role: 'ranger' as const, coat: 0x65a30d, hat: 0xd97706, hair: 0x451a03, quote: 'Ei! Meus insetos da Floresta de Viridian são imbatíveis!', dx: -3, dz: -4 },
+          { name: 'Caçador de Insetos Rick', role: 'ranger' as const, coat: 0x4d7c0f, hat: 0xb45309, hair: 0x1c1917, quote: 'Você também está procurando um Pikachu raro por aqui?', dx: 4, dz: -8 },
+          { name: 'Escoteira Ana', role: 'trainer' as const, coat: 0x16a34a, hat: 0xfacc15, hair: 0x92400e, quote: 'Adoro acampar na floresta! Vamos batalhar!', dx: -4, dz: -11 }
+        ]
+      : isWater
+      ? [
+          { name: 'Pescador Ned', role: 'trainer' as const, coat: 0x0284c7, hat: 0x0369a1, hair: 0x334155, quote: 'Acabei de pescar um Pokémon enorme! Quer ver?', dx: -3, dz: -4 },
+          { name: 'Nadadora Maria', role: 'trainer' as const, coat: 0x38bdf8, hat: undefined, hair: 0xfacc15, quote: 'A água de Kanto está ótima hoje! Prepare-se!', dx: 4, dz: -9 },
+          { name: 'Marinheiro Huey', role: 'trainer' as const, coat: 0x1e3a8a, hat: 0xf8fafc, hair: 0x1e293b, quote: 'Naveguei pelos sete mares antes de chegar aqui!', dx: -2, dz: -13 }
+        ]
+      : isCave
+      ? [
+          { name: 'Montanhista Marcos', role: 'trainer' as const, coat: 0x92400e, hat: 0x78350f, hair: 0x1c1917, quote: 'Hahahaha! As pedras desta caverna são minha casa!', dx: -3, dz: -5 },
+          { name: 'Super Nerd Miguel', role: 'trainer' as const, coat: 0x7c3aed, hat: undefined, hair: 0x0f172a, quote: 'Encontrei fósseis raros aqui! Ninguém vai tirá-los de mim!', dx: 4, dz: -10 },
+          { name: 'Explorador Lucas', role: 'ranger' as const, coat: 0xb45309, hat: 0xf59e0b, hair: 0x451a03, quote: 'Cuidado com os Zubats no escuro! Vamos duelar!', dx: -3, dz: -13 }
+        ]
+      : isCity
+      ? [
+          { name: 'Médium / Canalizadora', role: 'trainer' as const, coat: 0x6b21a8, hat: undefined, hair: 0x1e1b4b, quote: 'Sinto uma aura poderosa vindo do seu Pokémon...', dx: -4, dz: -5 },
+          { name: 'Motociclista Jax', role: 'rocket' as const, coat: 0x18181b, hat: 0xef4444, hair: 0x334155, quote: 'Ei! Tá olhando o quê?! Vamos resolver isso na batalha!', dx: 4, dz: -9 }
+        ]
+      : [
+          { name: 'Jovem Joey', role: 'trainer' as const, coat: 0xea580c, hat: 0x2563eb, hair: 0x451a03, quote: 'Meu Rattata está no top 1% de todos os Rattatas!', dx: -3, dz: -4 },
+          { name: 'Garota Bia', role: 'trainer' as const, coat: 0xec4899, hat: undefined, hair: 0x92400e, quote: 'Nossos olhos se cruzaram! Você sabe a regra: batalha!', dx: 4, dz: -8 },
+          { name: 'Treinador Veterano Leo', role: 'trainer' as const, coat: 0x0f766e, hat: 0x14b8a6, hair: 0x1e293b, quote: `Estou treinando duro em ${route.cityHub || 'Kanto'} para a Liga!`, dx: -2, dz: -12 }
+        ];
+
+    trainerTemplates.forEach((tpl, idx) => {
+      const spot = findNearestWalkable(
+        Math.max(3, Math.min(OVERWORLD_COLS - 4, spawnTile.tx + tpl.dx)),
+        Math.max(3, Math.min(OVERWORLD_ROWS - 4, spawnTile.tz + tpl.dz))
+      );
+      const poolIdx = idx % Math.max(1, route.encounterPool.length);
+      npcs.push({
+        id: `trainer_${routeId}_${idx}`,
+        name: tpl.name,
+        role: tpl.role,
+        tx: spot.tx,
+        tz: spot.tz,
+        facingYaw: idx % 2 === 0 ? Math.PI * 0.35 : -Math.PI * 0.35,
+        coatHex: tpl.coat,
+        pantsHex: 0x334155,
+        hairHex: tpl.hair,
+        hatHex: tpl.hat,
+        dialogue: tpl.quote,
+        challengePokemonId: route.encounterPool[poolIdx]?.pokemonId
+      });
     });
   }
 
