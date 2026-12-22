@@ -1861,3 +1861,48 @@ export const playItemPickupSound = () => {
   });
 };
 
+export const playBikeBellSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  // Classic double metallic bicycle ring: ring-ring!
+  [0, 0.11].forEach((offset) => {
+    playShapedTone({
+      bus: 'sfx',
+      type: 'sine',
+      freqStart: 1975.53,
+      startTime: now + offset,
+      duration: 0.14,
+      peakGain: 0.065
+    });
+    playShapedTone({
+      bus: 'sfx',
+      type: 'triangle',
+      freqStart: 2960,
+      startTime: now + offset,
+      duration: 0.09,
+      peakGain: 0.032
+    });
+  });
+};
+
+export const playDialogueBlipSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  playShapedTone({
+    bus: 'sfx',
+    type: 'triangle',
+    freqStart: 740,
+    freqEnd: 987.77,
+    startTime: now,
+    duration: 0.075,
+    peakGain: 0.048,
+    filterFreq: 2800
+  });
+};
+

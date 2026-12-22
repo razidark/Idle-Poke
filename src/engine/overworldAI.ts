@@ -291,16 +291,14 @@ export class OverworldController {
     if (this.map.tallGrassTiles.length > 0) {
       this.goalKind = 'patrol_grass';
       this.statusLabel = '🌿 Procurando Pokémon na grama alta...';
-      // Pick a reachable tall grass tile slightly away from current tile for natural movement
-      let chosen = this.map.tallGrassTiles[Math.floor(Math.random() * this.map.tallGrassTiles.length)];
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const cand = this.map.tallGrassTiles[Math.floor(Math.random() * this.map.tallGrassTiles.length)];
+      const inGrass = this.map.tiles[cur.tz]?.[cur.tx] === 'tall_grass';
+      // If already in tall grass, patrol nearby tiles inside the same patch; otherwise head to a close grass clearing!
+      const nearby = this.map.tallGrassTiles.filter((cand) => {
         const d = Math.hypot(cand.tx - cur.tx, cand.tz - cur.tz);
-        if (d >= 3 && d <= 14) {
-          chosen = cand;
-          break;
-        }
-      }
+        return inGrass ? d >= 2 && d <= 5.5 : d >= 2.5 && d <= 11;
+      });
+      const pool = nearby.length > 0 ? nearby : this.map.tallGrassTiles;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
       this.path = findTilePath(this.map, cur, chosen);
       this.pathIndex = 0;
       return;
@@ -318,6 +316,7 @@ export class OverworldController {
     opts: {
       gameSpeed: number;
       autoWalk: boolean;
+      bikeActive?: boolean;
       shouldHeal: boolean;
       shouldAdvanceRoute: boolean;
       isGymOrRaid: boolean;
@@ -347,7 +346,8 @@ export class OverworldController {
     }
 
     const speedMult = opts.gameSpeed === 3 ? 1.85 : opts.gameSpeed === 2 ? 1.38 : 1.0;
-    const moveSpeed = (opts.shouldHeal ? 5.6 : 4.2) * speedMult;
+    const bikeMult = opts.bikeActive ? 1.48 : 1.0;
+    const moveSpeed = (opts.shouldHeal ? 5.6 : 4.2) * speedMult * bikeMult;
 
     // 1. Check WASD / Arrow manual keyboard steering
     const hasKeyInput = Math.abs(opts.manualInput.dx) > 0.05 || Math.abs(opts.manualInput.dz) > 0.05;

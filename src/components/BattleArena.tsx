@@ -40,6 +40,8 @@ import {
   playPokemonCry,
   playMoveImpactFeedback,
   playBossEncounterAlert,
+  playBikeBellSound,
+  playDialogueBlipSound,
   getBgmTrackForRoute,
   BGM_TRACK_NAMES
 } from '../utils/audio';
@@ -197,6 +199,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
   const [collectedWorldItems, setCollectedWorldItems] = useState<Record<number, number[]>>({});
   const [encounterFlash, setEncounterFlash] = useState(false);
   const [postBattleHold, setPostBattleHold] = useState(false);
+  const [bikeActive, setBikeActive] = useState(false);
+  const [claimedGiftZones, setClaimedGiftZones] = useState<number[]>([]);
+  const [activeNpcDialogue, setActiveNpcDialogue] = useState<{
+    speaker: string;
+    icon: string;
+    role: string;
+    text: string;
+    challengePokemonId?: number;
+    canClaimGift?: boolean;
+  } | null>(null);
   const prevHadEnemyRef = useRef<boolean>(Boolean(enemy));
   const [zoneBanner, setZoneBanner] = useState<{
     id: number;
@@ -1390,6 +1402,37 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
     );
   };
 
+  const toggleBicycle = () => {
+    playBikeBellSound();
+    setBikeActive(prev => {
+      const next = !prev;
+      onShowToast(
+        next
+          ? '🚲 Bicicleta de Kanto Montada! (+48% velocidade de exploração!)'
+          : '👟 Desceu da Bicicleta — caminhando a pé!',
+        'info'
+      );
+      return next;
+    });
+  };
+
+  // Hotkey "C" to mount/dismount the 3D Kanto Bicycle while exploring the Overworld!
+  useEffect(() => {
+    if (!isOverworldActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'c' || e.key === 'C') {
+        playBikeBellSound();
+        setBikeActive(prev => !prev);
+      } else if (e.key === 'Escape' && activeNpcDialogue) {
+        setActiveNpcDialogue(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOverworldActive, activeNpcDialogue]);
+
   const getBallSpriteUrl = (ball: BallType) => {
     if (ball === 'masterBall') return '/sprites/items/master-ball.png';
     if (ball === 'ultraBall') return '/sprites/items/ultra-ball.png';
@@ -1415,12 +1458,13 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
             timeOfDay={timeInfo.id}
             gameSpeed={gameSpeed}
             autoWalk={autoWalkOverworld}
+            bikeActive={bikeActive}
             isHealing={state.healCooldown > 0}
             shouldAutoAdvance={canAutoAdvanceNow}
             canAdvanceManually={state.currentRoute < 32 && routeKills >= 10}
             playerPokemonId={player?.pokemonId || 4}
-            playerPokemonName={player?.name}
             playerIsShiny={Boolean(player?.isShiny)}
+            caughtSpeciesIds={state.caught}
             collectedItemIndices={collectedWorldItems[state.currentRoute] || []}
             initialTrainerPos={trainerPosRef.current}
             onSaveTrainerPos={(pos) => {
@@ -1432,22 +1476,48 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
             onCollectWorldItem={handleCollectWorldItem}
             onAdvanceRoute={handleOverworldAdvanceRoute}
             onInteractNpc={(npc) => {
+              playDialogueBlipSound();
+              const icon =
+                npc.role === 'professor'
+                  ? '👨‍🔬'
+                  : npc.role === 'gym_leader'
+                  ? '🏆'
+                  : npc.role === 'rocket'
+                  ? '🚀'
+                  : npc.role === 'rival'
+                  ? '⚡'
+                  : '🧢';
+              setActiveNpcDialogue({
+                speaker: npc.name,
+                icon,
+                role: npc.role,
+                text: npc.dialogue,
+                challengePokemonId: npc.challengePokemonId,
+                canClaimGift: npc.role === 'professor' && !claimedGiftZones.includes(state.currentRoute)
+              });
+            }}
+            onClickLab={() => {
+              playDialogueBlipSound();
+              const caughtCnt = state.caught.length;
+              const shinyCnt = state.shinyCaught?.length || 0;
+              setActiveNpcDialogue({
+                speaker: state.currentRoute === 1 ? 'Laboratório do Prof. Carvalho' : 'Laboratório de Fósseis de Cinnabar',
+                icon: '🔬',
+                role: 'professor',
+                text: `Registro Oficial de Kanto: ${caughtCnt}/151 espécies capturadas (${Math.round((caughtCnt / 151) * 100)}% da Pokédex), ${(state.badges || []).length}/8 insígnias e ${shinyCnt} Shinies registrados. Continue explorando cada bioma!`,
+                canClaimGift: !claimedGiftZones.includes(state.currentRoute)
+              });
+            }}
+            onDexNavSpeciesClick={(specId) => {
               playButtonSound();
-              if (npc.role === 'professor') {
-                dispatch(prev => ({
-                  ...prev,
-                  inventory: { ...prev.inventory, pokeBall: prev.inventory.pokeBall + 1 },
-                  logs: [`👨‍🔬 ${npc.name}: "${npc.dialogue}" (+1 PokéBola!)`, ...prev.logs].slice(0, 50)
-                }));
-                onShowToast(`👨‍🔬 ${npc.name}: "${npc.dialogue}" (+1 PokéBola de presente!)`, 'success');
-              } else if (npc.challengePokemonId) {
-                onShowToast(`⚡ ${npc.name}: "${npc.dialogue}"`, 'warn');
-                setTimeout(() => {
-                  handleOverworldTriggerEncounter(npc.challengePokemonId, false, npc.name);
-                }, 480);
-              } else {
-                onShowToast(`💬 ${npc.name}: "${npc.dialogue}"`, 'info');
-              }
+              const sp = POKEMON_DB[specId];
+              const caughtFlag = state.caught.includes(specId);
+              onShowToast(
+                `📡 DexNav — ${sp?.name || `#${specId}`} (${(sp?.types || []).join('/')}) • ${
+                  caughtFlag ? '✅ Já capturado na Pokédex!' : '🔍 Ainda não capturado — explore a grama alta!'
+                }`,
+                caughtFlag ? 'success' : 'info'
+              );
             }}
             onPetPartner={() => {
               const pName = player?.name || 'Seu Pokémon';
@@ -2819,7 +2889,19 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 }`}
                 title="Alternar caminhada automática vs controle manual (WASD / Setas / Clique no mapa)"
               >
-                {autoWalkOverworld ? '🚶 Auto-Andar ON' : '🎮 Manual (WASD)'}
+                {autoWalkOverworld ? '🚶 Auto ON' : '🎮 Manual'}
+              </button>
+
+              <button
+                onClick={toggleBicycle}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold transition cursor-pointer active:scale-95 whitespace-nowrap ${
+                  bikeActive
+                    ? 'bg-sky-500/35 border-sky-400/80 text-sky-100 shadow-xs'
+                    : 'bg-zinc-900/85 border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="Montar/Descer da Bicicleta de Kanto (+48% velocidade • Tecla C)"
+              >
+                🚲 {bikeActive ? 'Bike ON' : 'Bike'}
               </button>
 
               <button
@@ -2831,9 +2913,80 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 ⚔️ Batalhar Já
               </button>
 
-              <span className="hidden lg:inline text-[9px] font-mono text-zinc-400 select-none">
-                WASD · Clique p/ andar · Arraste câmera
+              <span className="hidden xl:inline text-[9px] font-mono text-zinc-400 select-none">
+                WASD · C Bike · Clique NPCs/Parceiro
               </span>
+            </div>
+          </div>
+        )}
+
+        {/* Classic Pokémon RPG NPC & Lab Interactive Dialogue Box */}
+        {isOverworldActive && activeNpcDialogue && (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-35 w-[92%] max-w-lg pointer-events-auto animate-fade-in">
+            <div className="bg-zinc-950/95 border-2 border-amber-400/75 rounded-2xl p-3.5 shadow-[0_18px_48px_rgba(0,0,0,0.92)] backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl leading-none">{activeNpcDialogue.icon}</span>
+                  <span className="font-black text-xs sm:text-sm uppercase tracking-wider text-amber-300">
+                    {activeNpcDialogue.speaker}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setActiveNpcDialogue(null)}
+                  className="text-zinc-400 hover:text-white text-xs px-1.5 py-0.5 rounded bg-zinc-900 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-100 leading-relaxed mb-3">
+                “{activeNpcDialogue.text}”
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {activeNpcDialogue.canClaimGift && (
+                  <button
+                    onClick={() => {
+                      playLevelUpSound();
+                      setClaimedGiftZones(prev => [...prev, state.currentRoute]);
+                      dispatch(prev => ({
+                        ...prev,
+                        inventory: {
+                          ...prev.inventory,
+                          pokeBall: prev.inventory.pokeBall + 2,
+                          pokeDollars: prev.inventory.pokeDollars + 150
+                        },
+                        logs: [
+                          `🎁 Kit de Pesquisa recebido de ${activeNpcDialogue.speaker}: +2 PokéBolas e +₽150!`,
+                          ...prev.logs
+                        ].slice(0, 50)
+                      }));
+                      onShowToast('🎁 Kit de Pesquisa recebido: +2 PokéBolas e +₽150!', 'success');
+                      setActiveNpcDialogue(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs cursor-pointer transition active:scale-95 shadow"
+                  >
+                    🎁 Receber Kit de Pesquisa (+2 PokéBolas & ₽150)
+                  </button>
+                )}
+                {activeNpcDialogue.challengePokemonId && (
+                  <button
+                    onClick={() => {
+                      const targetId = activeNpcDialogue.challengePokemonId;
+                      const challenger = activeNpcDialogue.speaker;
+                      setActiveNpcDialogue(null);
+                      handleOverworldTriggerEncounter(targetId, false, challenger);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-xs cursor-pointer transition active:scale-95 shadow"
+                  >
+                    ⚔️ Aceitar Desafio!
+                  </button>
+                )}
+                <button
+                  onClick={() => setActiveNpcDialogue(null)}
+                  className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs cursor-pointer transition"
+                >
+                  {activeNpcDialogue.challengePokemonId ? '👋 Agora Não' : 'Continuar'}
+                </button>
+              </div>
             </div>
           </div>
         )}

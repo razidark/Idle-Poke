@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { TimeOfDay, WeatherType } from '../types';
-import { ROUTES } from '../data/pokemon';
+import { ROUTES, POKEMON_DB } from '../data/pokemon';
 import { getRouteVisualTheme } from '../data/routeThemes';
 import {
   getOverworldZoneMap,
@@ -39,12 +39,13 @@ export interface OverworldStage3DProps {
   timeOfDay: TimeOfDay;
   gameSpeed: number;
   autoWalk: boolean;
+  bikeActive: boolean;
   isHealing: boolean;
   shouldAutoAdvance: boolean;
   canAdvanceManually: boolean;
   playerPokemonId: number;
-  playerPokemonName?: string;
   playerIsShiny: boolean;
+  caughtSpeciesIds: number[];
   collectedItemIndices: number[];
   initialTrainerPos?: OverworldTrainerPos | null;
   onSaveTrainerPos?: (pos: OverworldTrainerPos) => void;
@@ -55,8 +56,10 @@ export interface OverworldStage3DProps {
   onAdvanceRoute: () => void;
   onClickPokeCenter?: () => void;
   onClickPokeMart?: () => void;
+  onClickLab?: () => void;
   onInteractNpc?: (npc: OverworldNpc) => void;
   onPetPartner?: () => void;
+  onDexNavSpeciesClick?: (pokemonId: number) => void;
 }
 
 function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THREE.CanvasTexture {
@@ -266,6 +269,11 @@ interface TrainerRig3D {
   rightLeg: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  bikeGroup: THREE.Group;
+  bikeFrontWheel: THREE.Group;
+  bikeRearWheel: THREE.Group;
+  surfGroup: THREE.Group;
+  surfWakeRing: THREE.Mesh;
   alertSprite: THREE.Sprite;
   heartSprite: THREE.Sprite;
 }
@@ -380,6 +388,71 @@ function buildStylizedTrainer3D(): TrainerRig3D {
   shadow.position.y = 0.03;
   group.add(shadow);
 
+  // 3D Kanto Mach Bicycle (red frame, chrome handlebars, twin rotating spoked wheels)
+  const bikeGroup = new THREE.Group();
+  bikeGroup.visible = false;
+  const bikeFrameMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.45, roughness: 0.3 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+
+  const makeWheel = (zPos: number) => {
+    const wg = new THREE.Group();
+    wg.position.set(0, 0.26, zPos);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 18), tireMat);
+    tire.rotation.y = Math.PI / 2;
+    tire.castShadow = true;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 10), chromeMat);
+    hub.rotation.z = Math.PI / 2;
+    const spokeA = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.03), chromeMat);
+    const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.44), chromeMat);
+    wg.add(tire, hub, spokeA, spokeB);
+    return wg;
+  };
+  const bikeFrontWheel = makeWheel(0.46);
+  const bikeRearWheel = makeWheel(-0.44);
+  bikeGroup.add(bikeFrontWheel, bikeRearWheel);
+
+  const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.88), bikeFrameMat);
+  crossBar.position.set(0, 0.48, 0.01);
+  const seatPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.38, 0.07), bikeFrameMat);
+  seatPost.position.set(0, 0.48, -0.2);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.07), chromeMat);
+  fork.position.set(0, 0.56, 0.38);
+  fork.rotation.x = -0.22;
+  const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.56, 8), chromeMat);
+  handleBar.rotation.z = Math.PI / 2;
+  handleBar.position.set(0, 0.82, 0.34);
+  const headlight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.7 })
+  );
+  headlight.position.set(0, 0.76, 0.44);
+  bikeGroup.add(crossBar, seatPost, fork, handleBar, headlight);
+  group.add(bikeGroup);
+
+  // 3D Ocean Surf Board / Lapras Raft (auto-mounts on Kanto Sea Routes!)
+  const surfGroup = new THREE.Group();
+  surfGroup.visible = false;
+  const surfDeck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.62, 0.14, 14),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.15 })
+  );
+  surfDeck.scale.set(0.82, 1, 1.45);
+  surfDeck.position.y = 0.12;
+  const surfStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.16, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3 })
+  );
+  surfStripe.position.y = 0.13;
+  const surfWakeRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.82, 22),
+    new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+  );
+  surfWakeRing.rotation.x = -Math.PI / 2;
+  surfWakeRing.position.y = 0.06;
+  surfGroup.add(surfDeck, surfStripe, surfWakeRing);
+  group.add(surfGroup);
+
   // Emote Sprites
   const alertSprite = createAlertBubbleSprite('!');
   alertSprite.position.set(0, 2.25, 0);
@@ -391,7 +464,21 @@ function buildStylizedTrainer3D(): TrainerRig3D {
   heartSprite.visible = false;
   group.add(heartSprite);
 
-  return { group, bodyPivot, leftLeg, rightLeg, leftArm, rightArm, alertSprite, heartSprite };
+  return {
+    group,
+    bodyPivot,
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    bikeGroup,
+    bikeFrontWheel,
+    bikeRearWheel,
+    surfGroup,
+    surfWakeRing,
+    alertSprite,
+    heartSprite
+  };
 }
 
 function buildStylizedNpc3D(npc: OverworldNpc): { group: THREE.Group; rightArm: THREE.Group; bodyPivot: THREE.Group } {
@@ -723,12 +810,13 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   timeOfDay,
   gameSpeed,
   autoWalk,
+  bikeActive,
   isHealing,
   shouldAutoAdvance,
   canAdvanceManually,
   playerPokemonId,
-  playerPokemonName,
   playerIsShiny,
+  caughtSpeciesIds,
   collectedItemIndices,
   initialTrainerPos,
   onSaveTrainerPos,
@@ -739,8 +827,10 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   onAdvanceRoute,
   onClickPokeCenter,
   onClickPokeMart,
+  onClickLab,
   onInteractNpc,
-  onPetPartner
+  onPetPartner,
+  onDexNavSpeciesClick
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
@@ -752,6 +842,8 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   gameSpeedRef.current = gameSpeed;
   const autoWalkRef = useRef(autoWalk);
   autoWalkRef.current = autoWalk;
+  const bikeActiveRef = useRef(bikeActive);
+  bikeActiveRef.current = bikeActive;
   const isHealingRef = useRef(isHealing);
   isHealingRef.current = isHealing;
   const shouldAutoAdvanceRef = useRef(shouldAutoAdvance);
@@ -777,14 +869,14 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   onClickPokeCenterRef.current = onClickPokeCenter;
   const onClickPokeMartRef = useRef(onClickPokeMart);
   onClickPokeMartRef.current = onClickPokeMart;
+  const onClickLabRef = useRef(onClickLab);
+  onClickLabRef.current = onClickLab;
   const onInteractNpcRef = useRef(onInteractNpc);
   onInteractNpcRef.current = onInteractNpc;
   const onPetPartnerRef = useRef(onPetPartner);
   onPetPartnerRef.current = onPetPartner;
   const playerPokemonIdRef = useRef(playerPokemonId);
   playerPokemonIdRef.current = playerPokemonId;
-  const playerPokemonNameRef = useRef(playerPokemonName);
-  playerPokemonNameRef.current = playerPokemonName;
 
   // Dynamic Partner 3D GLB loader refs (swaps seamlessly if player switches active Pokémon!)
   const partnerAnchorRef = useRef<THREE.Group | null>(null);
@@ -1182,6 +1274,75 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       }
     }
 
+    // 7D. True 3D World-Space Weather Particles (Rain Streaks, Snow/Hail Flakes, Sandstorm Swirls, Sun Motes + Lightning!)
+    const weatherDrops: { mesh: THREE.Mesh; ox: number; oy: number; oz: number; speed: number; driftX: number }[] = [];
+    const weather3DGroup = new THREE.Group();
+    scene.add(weather3DGroup);
+    if (weather === 'Rain' || weather === 'Thunderstorm') {
+      const rainGeo = new THREE.BoxGeometry(0.025, 0.58, 0.025);
+      const rainMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.52 });
+      for (let i = 0; i < 150; i++) {
+        const drop = new THREE.Mesh(rainGeo, rainMat);
+        drop.rotation.z = 0.14;
+        weather3DGroup.add(drop);
+        weatherDrops.push({
+          mesh: drop,
+          ox: (Math.random() - 0.5) * 24,
+          oy: Math.random() * 14,
+          oz: (Math.random() - 0.5) * 24,
+          speed: 14 + Math.random() * 6,
+          driftX: -2.2
+        });
+      }
+    } else if (weather === 'Hail') {
+      const snowGeo = new THREE.OctahedronGeometry(0.08, 0);
+      const snowMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 });
+      for (let i = 0; i < 130; i++) {
+        const flake = new THREE.Mesh(snowGeo, snowMat);
+        weather3DGroup.add(flake);
+        weatherDrops.push({
+          mesh: flake,
+          ox: (Math.random() - 0.5) * 24,
+          oy: Math.random() * 14,
+          oz: (Math.random() - 0.5) * 24,
+          speed: 3.4 + Math.random() * 2.2,
+          driftX: Math.sin(i) * 1.4
+        });
+      }
+    } else if (weather === 'Sandstorm') {
+      const sandGeo = new THREE.BoxGeometry(0.11, 0.07, 0.11);
+      const sandMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55 });
+      for (let i = 0; i < 110; i++) {
+        const grain = new THREE.Mesh(sandGeo, sandMat);
+        weather3DGroup.add(grain);
+        weatherDrops.push({
+          mesh: grain,
+          ox: (Math.random() - 0.5) * 24,
+          oy: 0.4 + Math.random() * 8,
+          oz: (Math.random() - 0.5) * 24,
+          speed: 1.4 + Math.random() * 1.2,
+          driftX: 9.5 + Math.random() * 4
+        });
+      }
+    } else if (weather === 'Sunny' && !isNight) {
+      const moteGeo = new THREE.SphereGeometry(0.06, 6, 6);
+      const moteMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.55 });
+      for (let i = 0; i < 42; i++) {
+        const mote = new THREE.Mesh(moteGeo, moteMat);
+        weather3DGroup.add(mote);
+        weatherDrops.push({
+          mesh: mote,
+          ox: (Math.random() - 0.5) * 22,
+          oy: 0.6 + Math.random() * 8,
+          oz: (Math.random() - 0.5) * 22,
+          speed: -0.65 - Math.random() * 0.45,
+          driftX: Math.sin(i) * 0.45
+        });
+      }
+    }
+    let lightningTimer = 4.5 + Math.random() * 6;
+    const baseSunIntensity = sunLight.intensity;
+
     // 8. Gleaming 3D Overworld Item PokéBalls (clickable & auto-collectable!)
     const itemBallMeshes: { idx: number; group: THREE.Group; spot: { tx: number; tz: number } }[] = [];
     for (let i = 0; i < map.itemBallSpots.length; i++) {
@@ -1485,6 +1646,10 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
             onClickPokeCenterRef.current?.();
             return;
           }
+          if (kind === 'lab') {
+            onClickLabRef.current?.();
+            return;
+          }
           if (kind === 'gate' && canAdvanceRef.current) {
             onAdvanceRouteRef.current();
             return;
@@ -1587,6 +1752,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       const events = controller.update(delta, {
         gameSpeed: gameSpeedRef.current,
         autoWalk: autoWalkRef.current,
+        bikeActive: bikeActiveRef.current,
         shouldHeal: isHealingRef.current,
         shouldAdvanceRoute: shouldAutoAdvanceRef.current,
         isGymOrRaid,
@@ -1639,22 +1805,81 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
         onStatusUpdateRef.current?.(controller.statusLabel, Math.min(100, Math.round(controller.encounterCharge * 100)));
       }
 
-      // Animate Trainer 3D limbs & bounce
-      trainerRig.group.position.set(controller.x, 0, controller.z);
+      // Animate Trainer 3D limbs, Bicycle wheels & Ocean Surf Raft!
+      const curTrainerTileObj = worldToTile(controller.x, controller.z);
+      const curTrainerTileType = map.tiles[curTrainerTileObj.tz]?.[curTrainerTileObj.tx];
+      const isSurfingNow = map.archetype === 'ocean_ice' && (curTrainerTileType === 'bridge' || curTrainerTileType === 'water');
+      const isBikingNow = bikeActiveRef.current && !isSurfingNow;
+
+      trainerRig.bikeGroup.visible = isBikingNow;
+      trainerRig.surfGroup.visible = isSurfingNow;
+
+      trainerRig.group.position.set(controller.x, isSurfingNow ? 0.08 + Math.sin(elapsed * 4) * 0.05 : 0, controller.z);
       trainerRig.group.rotation.y = controller.yaw;
-      if (controller.isMoving) {
-        const swing = Math.sin(controller.stridePhase) * 0.62;
-        trainerRig.leftLeg.rotation.x = swing;
-        trainerRig.rightLeg.rotation.x = -swing;
-        trainerRig.leftArm.rotation.x = -swing * 0.78;
-        trainerRig.rightArm.rotation.x = swing * 0.78;
-        trainerRig.bodyPivot.position.y = Math.abs(Math.sin(controller.stridePhase)) * 0.1;
+
+      if (isBikingNow) {
+        // Seated athletic cycling pose + spinning front & rear wheels
+        trainerRig.bodyPivot.position.y = 0.22 + (controller.isMoving ? Math.abs(Math.sin(controller.stridePhase)) * 0.04 : 0);
+        trainerRig.bodyPivot.rotation.x = 0.18;
+        trainerRig.leftArm.rotation.x = -0.95;
+        trainerRig.rightArm.rotation.x = -0.95;
+        const pedal = controller.isMoving ? Math.sin(controller.stridePhase * 1.35) * 0.55 : 0.25;
+        trainerRig.leftLeg.rotation.x = -0.55 + pedal;
+        trainerRig.rightLeg.rotation.x = -0.55 - pedal;
+        if (controller.isMoving) {
+          trainerRig.bikeFrontWheel.rotation.x += delta * 14 * (gameSpeedRef.current || 1);
+          trainerRig.bikeRearWheel.rotation.x += delta * 14 * (gameSpeedRef.current || 1);
+        }
+      } else if (isSurfingNow) {
+        trainerRig.bodyPivot.position.y = 0.18;
+        trainerRig.bodyPivot.rotation.x = 0;
+        trainerRig.leftArm.rotation.x = -0.2;
+        trainerRig.rightArm.rotation.x = -0.2;
+        trainerRig.leftLeg.rotation.x = 0;
+        trainerRig.rightLeg.rotation.x = 0;
+        trainerRig.surfWakeRing.scale.setScalar(0.95 + Math.sin(elapsed * 7) * 0.16);
       } else {
-        trainerRig.leftLeg.rotation.x = THREE.MathUtils.damp(trainerRig.leftLeg.rotation.x, 0, 10, delta);
-        trainerRig.rightLeg.rotation.x = THREE.MathUtils.damp(trainerRig.rightLeg.rotation.x, 0, 10, delta);
-        trainerRig.leftArm.rotation.x = THREE.MathUtils.damp(trainerRig.leftArm.rotation.x, 0, 10, delta);
-        trainerRig.rightArm.rotation.x = THREE.MathUtils.damp(trainerRig.rightArm.rotation.x, 0, 10, delta);
-        trainerRig.bodyPivot.position.y = Math.sin(elapsed * 2.8) * 0.025;
+        trainerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(trainerRig.bodyPivot.rotation.x, 0, 10, delta);
+        if (controller.isMoving) {
+          const swing = Math.sin(controller.stridePhase) * 0.62;
+          trainerRig.leftLeg.rotation.x = swing;
+          trainerRig.rightLeg.rotation.x = -swing;
+          trainerRig.leftArm.rotation.x = -swing * 0.78;
+          trainerRig.rightArm.rotation.x = swing * 0.78;
+          trainerRig.bodyPivot.position.y = Math.abs(Math.sin(controller.stridePhase)) * 0.1;
+        } else {
+          trainerRig.leftLeg.rotation.x = THREE.MathUtils.damp(trainerRig.leftLeg.rotation.x, 0, 10, delta);
+          trainerRig.rightLeg.rotation.x = THREE.MathUtils.damp(trainerRig.rightLeg.rotation.x, 0, 10, delta);
+          trainerRig.leftArm.rotation.x = THREE.MathUtils.damp(trainerRig.leftArm.rotation.x, 0, 10, delta);
+          trainerRig.rightArm.rotation.x = THREE.MathUtils.damp(trainerRig.rightArm.rotation.x, 0, 10, delta);
+          trainerRig.bodyPivot.position.y = Math.sin(elapsed * 2.8) * 0.025;
+        }
+      }
+
+      // Animate True 3D World-Space Weather Particles (follows Trainer seamlessly!)
+      if (weatherDrops.length > 0) {
+        weather3DGroup.position.set(controller.x, 0, controller.z);
+        for (const wd of weatherDrops) {
+          wd.oy -= wd.speed * delta;
+          wd.ox += wd.driftX * delta;
+          if (wd.oy < 0) wd.oy = 13.5;
+          if (wd.oy > 14) wd.oy = 0.5;
+          if (wd.ox > 12) wd.ox = -12;
+          if (wd.ox < -12) wd.ox = 12;
+          wd.mesh.position.set(wd.ox, wd.oy, wd.oz);
+          if (weather === 'Hail') {
+            wd.mesh.rotation.y += delta * 2.5;
+          }
+        }
+      }
+      if (weather === 'Thunderstorm') {
+        lightningTimer -= delta;
+        if (lightningTimer <= 0) {
+          sunLight.intensity = baseSunIntensity * 3.4;
+          lightningTimer = 4.2 + Math.random() * 6.5;
+        } else {
+          sunLight.intensity = THREE.MathUtils.damp(sunLight.intensity, baseSunIntensity, 10, delta);
+        }
       }
 
       // Emote sprites
@@ -2028,30 +2253,66 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     }
   };
 
+  const routePoolSpecies = (ROUTES[routeNumber]?.encounterPool || []).map((e) => e.pokemonId);
+  const caughtSet = new Set(caughtSpeciesIds || []);
+  const caughtHereCount = routePoolSpecies.filter((id) => caughtSet.has(id)).length;
+
   return (
     <div className="absolute inset-0 w-full h-full z-0 overflow-hidden select-none">
       <div
         ref={mountRef}
         className="w-full h-full pointer-events-auto cursor-pointer"
-        title="Clique no chão/prédios/NPCs/Pokémon para interagir · WASD/Setas para andar · Arraste para girar câmera · Scroll para zoom"
+        title="Clique no chão/prédios/NPCs/Pokémon para interagir · WASD/Setas para andar · C para Bicicleta · Arraste para girar câmera"
       />
-      {/* Live Clickable Overworld Minimap Radar (Bottom-Left) */}
+      {/* Live Clickable Overworld Minimap Radar + DexNav Species Tracker (Bottom-Left) */}
       <div
-        className="hidden sm:flex flex-col gap-1 absolute bottom-12 left-3 z-25 bg-zinc-950/88 border border-zinc-700/90 rounded-xl p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.8)] backdrop-blur-md pointer-events-auto"
-        title="Minimapa Radar de Kanto — Clique em qualquer ponto para guiar o Treinador!"
+        className="hidden sm:flex flex-col gap-1 absolute bottom-12 left-3 z-25 bg-zinc-950/90 border border-zinc-700/90 rounded-xl p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.82)] backdrop-blur-md pointer-events-auto max-w-[164px]"
+        title="Minimapa Radar de Kanto & DexNav — Clique no mapa para guiar o Treinador!"
       >
         <div className="flex items-center justify-between px-0.5 text-[8px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
           <span className="text-cyan-300">🧭 Radar Kanto</span>
-          <span className="text-zinc-500">Clique p/ ir</span>
+          <span className="text-emerald-300">{caughtHereCount}/{routePoolSpecies.length} Dex</span>
         </div>
         <canvas
           ref={minimapRef}
-          width={140}
-          height={110}
+          width={148}
+          height={114}
           onClick={handleMinimapClick}
           className="rounded-lg border border-zinc-800 cursor-crosshair block"
         />
-        <div className="flex items-center justify-between gap-1.5 px-0.5 text-[8px] font-mono text-zinc-400">
+        {/* ORAS-style DexNav Route Species Checklist */}
+        <div className="flex flex-wrap items-center gap-0.5 pt-0.5 border-t border-zinc-800/90">
+          {routePoolSpecies.slice(0, 7).map((specId) => {
+            const isCaughtSpec = caughtSet.has(specId);
+            const specName = POKEMON_DB[specId]?.name || `#${specId}`;
+            return (
+              <button
+                key={specId}
+                type="button"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  onDexNavSpeciesClick?.(specId);
+                }}
+                title={`${specName} — ${isCaughtSpec ? 'Capturado na Pokédex ✓' : 'Ainda não capturado! (Procure na grama alta)'}`}
+                className={`relative w-5 h-5 rounded-md border flex items-center justify-center transition cursor-pointer hover:scale-110 ${
+                  isCaughtSpec
+                    ? 'bg-emerald-950/80 border-emerald-500/60'
+                    : 'bg-zinc-900/90 border-zinc-700/80 opacity-75'
+                }`}
+              >
+                <img
+                  src={getSprite(specId, false)}
+                  alt={specName}
+                  className={`w-4 h-4 object-contain ${isCaughtSpec ? '' : 'brightness-0 invert opacity-45'}`}
+                />
+                {isCaughtSpec && (
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-zinc-950" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between gap-1 px-0.5 text-[8px] font-mono text-zinc-400">
           <span className="flex items-center gap-0.5"><i className="w-1.5 h-1.5 rounded-full bg-sky-400 inline-block" />Você</span>
           <span className="flex items-center gap-0.5"><i className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />PC</span>
           <span className="flex items-center gap-0.5"><i className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />Gym</span>
