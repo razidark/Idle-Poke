@@ -1,14 +1,13 @@
-﻿node_modules/
-dist*/
+node_modules/
 build/
-out/
-*.exe
-*.dmg
-*.AppImage
-*.blockmap
-*.snap
-
-.env
-.env.local
-.env.*.local
+dist/
+coverage/
+.DS_Store
 *.log
+.env*
+!.env.example
+
+# Downloaded offline Kanto media mirror (reproducible via: node scripts/download-kanto-assets.mjs)
+public/models/
+public/sprites/
+public/cries/

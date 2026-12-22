@@ -1,0 +1,286 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-retro: "Press Start 2P", ui-monospace, SFMono-Regular, monospace;
+  --font-vt: "VT323", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #05070e;
+    color: #f4f4f5;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  /* Sleek dark console scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(9, 9, 11, 0.85);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(63, 63, 70, 0.85);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(113, 113, 122, 1);
+  }
+}
+
+@layer utilities {
+  .pixelated {
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+  }
+
+  .pixel-sprite-outline {
+    filter:
+      drop-shadow(1px 0 0 rgba(9, 9, 11, 0.92))
+      drop-shadow(-1px 0 0 rgba(9, 9, 11, 0.92))
+      drop-shadow(0 1px 0 rgba(9, 9, 11, 0.92))
+      drop-shadow(0 -1px 0 rgba(9, 9, 11, 0.92))
+      drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+  }
+
+  .sprite-3d-rim {
+    filter:
+      drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55))
+      drop-shadow(0 12px 18px rgba(0, 0, 0, 0.65));
+  }
+
+  .hud-glass-panel {
+    background: linear-gradient(165deg, rgba(15, 23, 42, 0.93) 0%, rgba(9, 9, 13, 0.96) 100%);
+    box-shadow:
+      0 14px 34px -6px rgba(0, 0, 0, 0.88),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.15);
+  }
+
+  .hud-dock-panel {
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(7, 10, 19, 0.98) 100%);
+    box-shadow:
+      0 20px 50px rgba(0, 0, 0, 0.95),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.13);
+  }
+
+  .hp-segments-overlay {
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent calc(10% - 1px),
+      rgba(9, 9, 11, 0.55) calc(10% - 1px),
+      rgba(9, 9, 11, 0.55) 10%
+    );
+  }
+}
+
+@layer components {
+  @keyframes floatUp {
+    0% { transform: translateY(0) scale(0.95); opacity: 1; }
+    35% { transform: translateY(-18px) scale(1.18); opacity: 1; }
+    100% { transform: translateY(-44px) scale(1.05); opacity: 0; }
+  }
+  .animate-float-up {
+    animation: floatUp 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes particleUp {
+    0% { transform: translate(0, 0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--tx), -60px) scale(0); opacity: 0; }
+  }
+  .animate-particle {
+    animation: particleUp 0.8s ease-out forwards;
+  }
+  @keyframes levelUpGlow {
+    0% { filter: drop-shadow(0 0 0px rgba(250, 204, 21, 0)); }
+    50% { filter: drop-shadow(0 0 20px rgba(250, 204, 21, 1)); }
+    100% { filter: drop-shadow(0 0 0px rgba(250, 204, 21, 0)); }
+  }
+  .animate-level-up {
+    animation: levelUpGlow 1.5s ease-out forwards;
+  }
+  @keyframes cooldownSweep {
+    0% { width: 100%; }
+    100% { width: 0%; }
+  }
+  .animate-cooldown-sweep {
+    animation: cooldownSweep 0.4s linear forwards;
+  }
+  @keyframes screenShake {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    20% { transform: translate(-3px, 2px) rotate(-0.5deg); }
+    40% { transform: translate(3px, -2px) rotate(0.5deg); }
+    60% { transform: translate(-2px, -1px) rotate(-0.25deg); }
+    80% { transform: translate(2px, 1px) rotate(0.25deg); }
+  }
+  .animate-screen-shake {
+    animation: screenShake 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  @keyframes shinySparklePulse {
+    0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.85; filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.9)); }
+    50% { transform: scale(1.15) rotate(180deg); opacity: 1; filter: drop-shadow(0 0 16px rgba(251, 191, 36, 1)) drop-shadow(0 0 25px rgba(245, 158, 11, 0.8)); }
+  }
+  .animate-shiny-sparkle {
+    animation: shinySparklePulse 2.4s ease-in-out infinite;
+  }
+  @keyframes emberFloat {
+    0% { transform: translateY(0) translateX(0) scale(0.6); opacity: 0; }
+    30% { opacity: 0.9; }
+    80% { opacity: 0.6; }
+    100% { transform: translateY(-160px) translateX(var(--drift-x, 20px)) scale(1.2); opacity: 0; }
+  }
+  .animate-ember {
+    animation: emberFloat var(--duration, 3s) ease-in-out infinite;
+  }
+  @keyframes leafSway {
+    0% { transform: translateY(-20px) translateX(0) rotate(0deg); opacity: 0; }
+    20% { opacity: 0.8; }
+    80% { opacity: 0.8; }
+    100% { transform: translateY(220px) translateX(var(--drift-x, 40px)) rotate(360deg); opacity: 0; }
+  }
+  .animate-leaf {
+    animation: leafSway var(--duration, 4s) linear infinite;
+  }
+  @keyframes rainStreak {
+    0% { transform: translateY(-40px) translateX(0); opacity: 0; }
+    30% { opacity: 0.6; }
+    100% { transform: translateY(260px) translateX(-40px); opacity: 0; }
+  }
+  .animate-rain {
+    animation: rainStreak var(--duration, 0.6s) linear infinite;
+  }
+  @keyframes slashImpact {
+    0% { transform: scale(0.4) rotate(-35deg); opacity: 0; }
+    40% { transform: scale(1.2) rotate(-35deg); opacity: 1; }
+    100% { transform: scale(1.5) rotate(-35deg); opacity: 0; }
+  }
+  .animate-slash {
+    animation: slashImpact 0.35s ease-out forwards;
+  }
+  @keyframes electricFlicker {
+    0%, 100% { opacity: 0.2; transform: scale(0.9); }
+    25% { opacity: 0.9; transform: scale(1.05); }
+    50% { opacity: 0.1; }
+    75% { opacity: 0.8; transform: scale(1); }
+  }
+  .animate-electric {
+    animation: electricFlicker 1.8s ease-in-out infinite;
+  }
+  @keyframes sandstormSweep {
+    0% { transform: translateX(0) translateY(0); opacity: 0; }
+    20% { opacity: 0.85; }
+    80% { opacity: 0.85; }
+    100% { transform: translateX(650px) translateY(25px); opacity: 0; }
+  }
+  .animate-sandstorm {
+    animation: sandstormSweep var(--duration, 0.8s) linear infinite;
+  }
+  @keyframes lightningSkyFlash {
+    0%, 92%, 96%, 100% { opacity: 0; }
+    94%, 98% { opacity: 0.7; }
+  }
+  .animate-electric-flash {
+    animation: lightningSkyFlash 4.5s infinite;
+  }
+  .arena-3d-stage {
+    perspective: 950px;
+    transform-style: preserve-3d;
+  }
+  .arena-3d-floor {
+    transform: rotateX(22deg) scale(1.08) translateY(8px);
+    transform-style: preserve-3d;
+  }
+}
+
+/* ==========================================================================
+   RETRO CRT SCANLINES, MESH TEXTURE & SCREEN-CURVATURE DISTORTION
+   ========================================================================== */
+
+/* Dashboard container retro adjustments */
+.crt-light {
+  filter: contrast(102%) brightness(101%);
+}
+
+.crt-heavy {
+  filter: contrast(105%) brightness(102%) saturate(106%);
+  box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.85), inset 0 0 140px rgba(0, 0, 0, 0.55);
+}
+
+/* Fixed overlay covering the entire dashboard container */
+.crt-screen-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+/* Layer 1: Scanlines permanently removed per user instruction */
+.crt-scanlines {
+  display: none !important;
+}
+
+.crt-screen-overlay.crt-light .crt-scanlines,
+.crt-screen-overlay.crt-heavy .crt-scanlines {
+  display: none !important;
+}
+
+/* Layer 2: Subtle Micro-Dot Matrix (No horizontal line stripes) */
+.crt-mesh {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    radial-gradient(circle at 1.5px 1.5px, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 3px 3px;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  transition: opacity 0.2s ease;
+}
+
+.crt-screen-overlay.crt-light .crt-mesh {
+  opacity: 0.15;
+}
+
+.crt-screen-overlay.crt-heavy .crt-mesh {
+  opacity: 0.25;
+}
+
+/* Layer 3: Clean Vignette & Ambient Curved Bezel (No scanlines or dark stripes) */
+.crt-curvature-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: all 0.3s ease;
+}
+
+.crt-screen-overlay.crt-light .crt-curvature-vignette {
+  background: 
+    radial-gradient(ellipse 135% 115% at 50% 50%, transparent 72%, rgba(0, 0, 0, 0.25) 90%, rgba(0, 0, 0, 0.6) 100%);
+  box-shadow: 
+    inset 0 0 40px rgba(0, 0, 0, 0.6),
+    inset 0 0 80px rgba(0, 0, 0, 0.3);
+}
+
+.crt-screen-overlay.crt-heavy .crt-curvature-vignette {
+  background: 
+    radial-gradient(ellipse 110% 95% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.35) 80%, rgba(0, 0, 0, 0.75) 100%);
+  box-shadow: 
+    inset 0 0 60px rgba(0, 0, 0, 0.8),
+    inset 0 0 120px rgba(0, 0, 0, 0.5);
+}
+
+/* Layer 4: Roll-bar disabled for zero flicker / distortion */
+.crt-roll-bar {
+  display: none !important;
+}
+

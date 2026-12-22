@@ -1,15 +1,36 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+import { defineConfig } from 'vite';
 
-export default defineConfig({
-  root: './react-version',
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5182,
-    // Loopback only by default — `host: true` would expose the dev server to
-    // every device on the local network. Set HOST=0.0.0.0 to opt in.
-    host: process.env.HOST || '127.0.0.1',
-    strictPort: true
-  }
-})
+export default defineConfig(() => {
+  return {
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+    server: {
+      port: 3000,
+      host: process.env.HOST || '127.0.0.1',
+      hmr: process.env.DISABLE_HMR !== 'true',
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('three')) return 'vendor-three';
+              if (id.includes('framer-motion') || id.includes('motion-')) return 'vendor-motion';
+              if (id.includes('lucide-react') || id.includes('react-icons')) return 'vendor-icons';
+              if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            }
+            if (id.includes('/src/data/')) return 'game-data';
+          },
+        },
+      },
+    },
+  };
+});
