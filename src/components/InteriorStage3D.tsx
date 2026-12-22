@@ -611,6 +611,7 @@ export const InteriorStage3D: React.FC<InteriorStage3DProps> = ({
 
     // 2. Trainer 3D + Lead 3D GLB Partner inside the interior!
     const trainer = buildInteriorTrainer3D();
+    trainer.group.scale.setScalar(1.22);
     let tx = 0;
     let tz = 3.5;
     let tYaw = Math.PI; // Facing North into the room
@@ -628,7 +629,7 @@ export const InteriorStage3D: React.FC<InteriorStage3DProps> = ({
     let partnerGlb: LoadedPokemonGlb | null = null;
     let disposed = false;
     if (playerPokemonId) {
-      loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.22)
+      loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.52)
         .then((loaded) => {
           if (disposed) {
             loaded.dispose();
@@ -716,6 +717,7 @@ export const InteriorStage3D: React.FC<InteriorStage3DProps> = ({
     let frameId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let lastPartnerMoving = false;
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
@@ -841,7 +843,12 @@ export const InteriorStage3D: React.FC<InteriorStage3DProps> = ({
       } else {
         pYaw = tYaw;
       }
-      partnerAnchor.position.set(px, pDist > 0.15 ? Math.abs(Math.sin(stride + 0.8)) * 0.1 : 0, pz);
+      const pMovingNow = pDist > 0.15;
+      if (pMovingNow !== lastPartnerMoving) {
+        lastPartnerMoving = pMovingNow;
+        partnerGlb?.playAction(pMovingNow ? 'walk' : 'idle');
+      }
+      partnerAnchor.position.set(px, pMovingNow ? Math.abs(Math.sin(stride + 0.8)) * 0.1 : 0, pz);
       partnerAnchor.rotation.y = pYaw;
       partnerGlb?.update(delta);
 

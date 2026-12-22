@@ -2,7 +2,7 @@ import { ROUTES } from './pokemon';
 
 export const OVERWORLD_COLS = 28;
 export const OVERWORLD_ROWS = 22;
-export const OVERWORLD_TILE_SIZE = 1.4;
+export const OVERWORLD_TILE_SIZE = 1.75;
 
 export type OverworldTileType =
   | 'grass_short'

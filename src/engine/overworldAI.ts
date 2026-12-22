@@ -503,8 +503,8 @@ export class OverworldController {
       }
     }
 
-    // 4. Smoothly advance Partner Pokémon along the Trainer's breadcrumb trail (~1.55 units behind)
-    const followDist = 1.55;
+    // 4. Smoothly advance Partner Pokémon along the Trainer's breadcrumb trail (~1.95 units behind)
+    const followDist = 1.95;
     let targetX = this.partnerX;
     let targetZ = this.partnerZ;
     let targetYaw = this.partnerYaw;

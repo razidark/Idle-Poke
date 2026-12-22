@@ -901,7 +901,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       }
     };
 
-    loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.32)
+    loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.68)
       .then((loaded) => {
         if (cancelled) {
           loaded.dispose();
@@ -1260,6 +1260,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     for (let i = 0; i < (map.npcs || []).length; i++) {
       const npc = map.npcs[i];
       const builtNpc = buildStylizedNpc3D(npc);
+      builtNpc.group.scale.setScalar(1.26);
       scene.add(builtNpc.group);
       npcEntries.push({ npc, ...builtNpc, phase: i * 1.9 });
     }
@@ -1560,8 +1561,9 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     scene.add(targetRing);
     let targetRingLife = 0;
 
-    // 12. Animated 3D Trainer + Partner 3D GLB Anchor
+    // 12. Animated 3D Trainer (scaled 1.28x for bold diorama presence) + Partner 3D GLB Anchor
     const trainerRig = buildStylizedTrainer3D();
+    trainerRig.group.scale.setScalar(1.28);
     scene.add(trainerRig.group);
 
     const partnerAnchor = new THREE.Group();
@@ -1587,7 +1589,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     // Load initial partner GLB immediately
     let partnerCancelled = false;
     if (playerPokemonId) {
-      loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.32)
+      loadPokemonGlbInstance(playerPokemonId, playerIsShiny, 1.68)
         .then((loaded) => {
           if (partnerCancelled) {
             loaded.dispose();
@@ -1787,6 +1789,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     let elapsed = 0;
     let statusSyncAccum = 0;
     let alertSoundPlayed = false;
+    let lastPartnerMoving = false;
     const dummy = new THREE.Object3D();
     const lookCurrent = new THREE.Vector3(controller.x, 0.8, controller.z);
 
@@ -1978,7 +1981,11 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       }
       partnerAnchor.position.set(controller.partnerX, partnerHop, controller.partnerZ);
       partnerAnchor.rotation.y = controller.partnerYaw;
-      partnerGlbRef.current?.update(delta * (controller.partnerMoving ? 1.5 : 1.0));
+      if (controller.partnerMoving !== lastPartnerMoving) {
+        lastPartnerMoving = controller.partnerMoving;
+        partnerGlbRef.current?.playAction(controller.partnerMoving ? 'walk' : 'idle');
+      }
+      partnerGlbRef.current?.update(delta * (controller.partnerMoving ? 1.25 : 1.0));
 
       // Animate 3D Kanto NPCs (gentle breathing & friendly arm wave when Trainer is nearby)
       for (const n of npcEntries) {

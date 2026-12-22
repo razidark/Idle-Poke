@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { get3DGlbModel, get3DGlbCdnUrl } from './helpers';
 
-export type GlbAnimKind = 'idle' | 'attack' | 'hit' | 'faint';
+export type GlbAnimKind = 'idle' | 'walk' | 'attack' | 'hit' | 'faint';
 
 export interface LoadedPokemonGlb {
   wrapper: THREE.Group;
@@ -132,6 +132,10 @@ function classifyAnimations(
   result.idle =
     findByPattern(/battlewait|aidle|defaultwait|wait01|wait|idle/i) ||
     validAnims[0];
+
+  result.walk =
+    findByPattern(/walk01|walk|run01|run/i) ||
+    result.idle;
 
   result.attack =
     findByPattern(/attack01|attack02|attack|fight_b|fight_d|fight|roar|rangeattack|impact/i) ||
@@ -380,6 +384,7 @@ function createProceduralSkeletonRig(
   const jaws: RigBoneEntry[] = [];
   const upperArms: RigBoneEntry[] = [];
   const foreArms: RigBoneEntry[] = [];
+  const thighs: RigBoneEntry[] = [];
   const primaryWings: RigBoneEntry[] = [];
   const secondaryWings: RigBoneEntry[] = [];
   const tails: RigBoneEntry[] = [];
@@ -391,6 +396,11 @@ function createProceduralSkeletonRig(
       heads.push(makeEntry(bone, heads.length, 1, 0));
     } else if (/^(Jaw|LowerBeak)\d*$/i.test(norm)) {
       jaws.push(makeEntry(bone, jaws.length, 1, 0));
+    } else if (
+      /^(L|R)(Thigh|UpperLeg)\d*$/i.test(norm) ||
+      /^(left|right)[_\s]?(thigh|leg_0?1)\d*$/i.test(norm)
+    ) {
+      thighs.push(makeEntry(bone, thighs.length, 1));
     } else if (/wing/i.test(norm)) {
       const isOuter = /(0?[2-9]|ex|tip)/i.test(norm);
       if (isOuter) {
@@ -442,7 +452,7 @@ function createProceduralSkeletonRig(
   let actionElapsed = 0;
 
   const setAction = (kind: GlbAnimKind) => {
-    if (kind === currentAction && kind === 'idle') return;
+    if (kind === currentAction && (kind === 'idle' || kind === 'walk')) return;
     currentAction = kind;
     actionElapsed = 0;
   };
@@ -516,11 +526,26 @@ function createProceduralSkeletonRig(
     let headPitch = -breath * 0.03;
     let headYaw = Math.sin(phaseTime * 1.15) * 0.085;
     let armSwing = breath * (isFish ? 0.16 : 0.065);
+    let legSwing = 0;
     let jawOpen = Math.max(0, breath) * 0.05;
     let tailAmp = isSerpent ? 0.2 : isFish ? 0.24 : 0.12;
     let tailFreq = isFish ? 6.0 : isSerpent ? 3.8 : 3.2;
 
-    if (currentAction === 'attack') {
+    if (currentAction === 'walk') {
+      const walkCycle = Math.sin(phaseTime * 9.5);
+      spinePitch = 0.08 + Math.abs(walkCycle) * 0.03;
+      spineYaw = walkCycle * (isSerpent ? 0.26 : 0.08);
+      headPitch = -0.05;
+      headYaw = -walkCycle * 0.04;
+      armSwing = walkCycle * 0.26;
+      legSwing = walkCycle * 0.44;
+      tailAmp *= 1.45;
+      tailFreq *= 1.6;
+      if (!hasSkeletonAnimTargets || thighs.length === 0) {
+        // Lively waddle-hop for legless/boneless Pokémon while walking
+        root.rotation.z = walkCycle * 0.075;
+      }
+    } else if (currentAction === 'attack') {
       const p = Math.min(1, actionElapsed / 0.58);
       const strike = p < 0.28
         ? -Math.sin((p / 0.28) * Math.PI * 0.5) * 0.2
@@ -587,6 +612,13 @@ function createProceduralSkeletonRig(
       const swing = armSwing * entry.weight;
       _axisVec.set(1, 0, 0);
       _deltaModelQ.setFromAxisAngle(_axisVec, swing * 0.65);
+      applyRuntimeModelDelta(entry, _deltaModelQ);
+    }
+
+    for (const entry of thighs) {
+      // Alternating left (+1) / right (-1) leg stride around model-local X axis!
+      _axisVec.set(1, 0, 0);
+      _deltaModelQ.setFromAxisAngle(_axisVec, legSwing * entry.side);
       applyRuntimeModelDelta(entry, _deltaModelQ);
     }
 
@@ -806,10 +838,10 @@ export async function loadPokemonGlbInstance(
     if (!clip) return;
 
     const nextAction = mixer.clipAction(clip);
-    if (currentAction === nextAction && kind === 'idle') return;
+    if (currentAction === nextAction && (kind === 'idle' || kind === 'walk')) return;
 
     nextAction.reset();
-    if (kind === 'idle') {
+    if (kind === 'idle' || kind === 'walk') {
       nextAction.setLoop(THREE.LoopRepeat, Infinity);
     } else if (kind === 'faint') {
       nextAction.setLoop(THREE.LoopOnce, 1);
