@@ -184,12 +184,10 @@ function createPixelCourtTexture(palette: BiomePalette, maxAnisotropy = 4): THRE
   const cell = 64;
   for (let y = 0; y < size; y += cell) {
     for (let x = 0; x < size; x += cell) {
-      const isAlt = ((x / cell + y / cell) % 2) === 0;
-      if (isAlt) {
+      const patchHash = ((x * 7 + y * 13) >> 6) & 7;
+      if (patchHash < 2) {
         ctx.fillStyle = `#${altColor.getHexString()}`;
-        ctx.fillRect(x, y, cell, cell);
-        ctx.fillStyle = `#${baseColor.getHexString()}`;
-        ctx.fillRect(x, y, cell, 4);
+        ctx.fillRect(x + 8, y + 8, 22, 18);
       } else {
         ctx.fillStyle = `#${highlightColor.getHexString()}`;
         ctx.fillRect(x, y, cell, 3);

@@ -38,14 +38,9 @@ function createInteriorFloorTexture(kind: InteriorKind): THREE.CanvasTexture {
   const tilePx = 64;
   for (let y = 0; y < size; y += tilePx) {
     for (let x = 0; x < size; x += tilePx) {
-      const even = ((x / tilePx) + (y / tilePx)) % 2 === 0;
-      if (kind === 'pokecenter') {
-        ctx.fillStyle = even ? '#f8fafc' : '#ffe4e6';
-      } else {
-        ctx.fillStyle = even ? '#f8fafc' : '#e0f2fe';
-      }
+      ctx.fillStyle = kind === 'pokecenter' ? '#fff1f2' : '#f0f9ff';
       ctx.fillRect(x, y, tilePx, tilePx);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+      ctx.strokeStyle = kind === 'pokecenter' ? 'rgba(225, 29, 72, 0.1)' : 'rgba(2, 132, 199, 0.1)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, tilePx - 2, tilePx - 2);
     }

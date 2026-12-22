@@ -100,12 +100,12 @@ function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THR
         ctx.fillStyle = 'rgba(0,0,0,0.1)';
         ctx.fillRect(px + 10, py + 18 + Math.floor(hash * 6), 6, 3);
       } else if (t === 'plaza') {
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = '#cbd5e1';
         ctx.fillRect(px, py, pxPerTile, pxPerTile);
-        ctx.fillStyle = (tx + tz) % 2 === 0 ? '#cbd5e1' : '#bfccd9';
-        ctx.fillRect(px + 1, py + 1, pxPerTile - 2, pxPerTile - 2);
-        ctx.strokeStyle = 'rgba(15,23,42,0.12)';
-        ctx.strokeRect(px + 1.5, py + 1.5, pxPerTile - 3, pxPerTile - 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(px + 2, py + 2, pxPerTile - 4, pxPerTile - 4);
+        ctx.strokeStyle = 'rgba(15,23,42,0.07)';
+        ctx.strokeRect(px + 0.5, py + 0.5, pxPerTile - 1, pxPerTile - 1);
       } else if (t === 'sand') {
         ctx.fillStyle = map.isIceWater ? '#bae6fd' : '#eab308';
         ctx.fillRect(px, py, pxPerTile, pxPerTile);
@@ -126,12 +126,13 @@ function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THR
         ctx.fillRect(px + 4, py + 4, 8, 8);
         ctx.fillRect(px + 18, py + 16, 8, 8);
       } else {
-        // Short grass / tree border / building base
-        ctx.fillStyle = (tx + tz) % 2 === 0 ? grassBase : grassLight;
+        // Short grass / tree border / building base (smooth organic meadow without checkerboard)
+        ctx.fillStyle = grassBase;
         ctx.fillRect(px, py, pxPerTile, pxPerTile);
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.fillRect(px + 3, py + 3, pxPerTile - 6, pxPerTile - 6);
-        if (hash > 0.6) {
+        if (hash > 0.62) {
+          ctx.fillStyle = grassLight;
+          ctx.fillRect(px + Math.floor(hash * 18), py + Math.floor(((hash * 7) % 1) * 18), 6, 4);
+        } else if (hash < 0.25) {
           ctx.fillStyle = grassDark;
           ctx.fillRect(px + Math.floor(hash * 20), py + 12, 3, 5);
         }
