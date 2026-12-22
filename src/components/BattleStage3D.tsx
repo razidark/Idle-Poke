@@ -698,7 +698,7 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 0.96;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -719,12 +719,12 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     const enemyHoloTex = createPixelHoloTexture(palette.pedestalGlow);
     const jumboScreenTex = createPixelJumboScreenTexture(palette);
 
-    // 5. Stadium 3-Point Lighting Rig (Sky Hemisphere + Soft Sun Key + Opposite Rim Light)
-    const hemiLight = new THREE.HemisphereLight(palette.ambientLight, palette.groundOuter, 1.12);
+    // 5. Balanced 3-Point Lighting Rig (preserves true saturated Pokémon colors without washing out)
+    const hemiLight = new THREE.HemisphereLight(palette.ambientLight, palette.groundOuter, 0.68);
     hemiLight.position.set(0, 25, 0);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(palette.sunLight, 2.35);
+    const dirLight = new THREE.DirectionalLight(palette.sunLight, 1.35);
     dirLight.position.set(9, 18, 10);
     dirLight.castShadow = !isSoftwareGl;
     dirLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
@@ -740,7 +740,7 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(palette.pedestalGlow, 1.35);
+    const rimLight = new THREE.DirectionalLight(palette.pedestalGlow, 0.55);
     rimLight.position.set(-11, 8, -12);
     scene.add(rimLight);
 
@@ -1251,6 +1251,17 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     }
 
     // 8. Tiered N64 Colosseum Grandstands, 360° Archway Columns & Spectator Crowd Lights
+    // 8. Colosseum Bleachers, Crowd, Floodlights & JumboTrons (ONLY for Gyms, League & Raids — outdoor routes stay natural!)
+    const isStadiumZone = routeType === 'gym' || routeType === 'raid' || routeNumber === 30;
+    const spotlightCones: THREE.Mesh[] = [];
+    const crowdMat = new THREE.PointsMaterial({
+      size: 0.3,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85
+    });
+
+    if (isStadiumZone) {
     const tiers = [
       { rIn: 11.5, rOut: 13.0, y: 0.6, h: 1.2 },
       { rIn: 13.0, rOut: 14.8, y: 1.6, h: 1.4 },
@@ -1422,6 +1433,7 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
       jumboGroup.position.set(0, 6.2, zPos);
       stadiumGroup.add(jumboGroup);
     });
+    } // end if (isStadiumZone)
 
     // 10. Player & Enemy 3D Holographic Battle Pedestals with Elemental Runes & Rising Crystal Motes
     function createBattlePedestal(

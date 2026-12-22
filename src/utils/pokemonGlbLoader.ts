@@ -746,10 +746,10 @@ export async function loadPokemonGlbInstance(
         std.map.colorSpace = THREE.SRGBColorSpace;
       }
       if ('envMapIntensity' in std) {
-        std.envMapIntensity = 0.85;
+        std.envMapIntensity = 0.42;
       }
       if ('roughness' in std && typeof std.roughness === 'number') {
-        std.roughness = Math.max(0.32, Math.min(0.85, std.roughness));
+        std.roughness = Math.max(0.42, Math.min(0.88, std.roughness));
       }
       if (isShiny && !hasNativeShiny && 'emissive' in std && std.emissive) {
         std.emissive.setHex(0x3a2a06);
