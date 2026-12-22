@@ -90,15 +90,13 @@ function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THR
         ctx.fillStyle = map.isWaterLava ? '#450a0a' : map.isIceWater ? '#0c4a6e' : map.isAbyssWater ? '#1e1b4b' : '#082f49';
         ctx.fillRect(px, py, pxPerTile, pxPerTile);
       } else if (t === 'road' || t === 'bridge') {
-        ctx.fillStyle = roadEdge;
-        ctx.fillRect(px, py, pxPerTile, pxPerTile);
         ctx.fillStyle = roadCore;
-        ctx.fillRect(px + 2, py + 2, pxPerTile - 4, pxPerTile - 4);
-        // Subtle cobblestone / dirt speckles
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.fillRect(px + 5 + Math.floor(hash * 14), py + 6, 5, 3);
-        ctx.fillStyle = 'rgba(0,0,0,0.1)';
-        ctx.fillRect(px + 10, py + 18 + Math.floor(hash * 6), 6, 3);
+        ctx.fillRect(px, py, pxPerTile, pxPerTile);
+        // Natural pebble & worn-trail speckles (no harsh tile grid lines)
+        ctx.fillStyle = roadEdge;
+        ctx.fillRect(px + Math.floor(hash * 18), py + 6, 5, 4);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(px + 6 + Math.floor(hash * 12), py + 18, 4, 3);
       } else if (t === 'plaza') {
         ctx.fillStyle = '#cbd5e1';
         ctx.fillRect(px, py, pxPerTile, pxPerTile);
@@ -117,14 +115,13 @@ function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THR
         ctx.fillStyle = hash > 0.5 ? '#3f4d63' : '#293548';
         ctx.fillRect(px + 2, py + 2, pxPerTile - 4, pxPerTile - 4);
       } else if (t === 'tall_grass') {
-        ctx.fillStyle = grassDark;
-        ctx.fillRect(px, py, pxPerTile, pxPerTile);
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        ctx.fillRect(px + 2, py + 2, pxPerTile - 4, pxPerTile - 4);
-        // Subtle darker undergrowth pattern
+        // Blend tall-grass ground smoothly into the meadow with subtle lush undergrowth
         ctx.fillStyle = grassBase;
-        ctx.fillRect(px + 4, py + 4, 8, 8);
-        ctx.fillRect(px + 18, py + 16, 8, 8);
+        ctx.fillRect(px, py, pxPerTile, pxPerTile);
+        ctx.fillStyle = grassDark;
+        ctx.fillRect(px + 3, py + 3, pxPerTile - 6, pxPerTile - 6);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(px + 6, py + 8, 10, 8);
       } else {
         // Short grass / tree border / building base (smooth organic meadow without checkerboard)
         ctx.fillStyle = grassBase;
@@ -1057,19 +1054,19 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       }
     }
 
-    // 5. Instanced Swaying Tall Grass (5 blades per tall_grass tile in ONE draw call!)
-    const tuftsPerTile = 5;
+    // 5. Instanced Swaying Tall Grass (7 varied blades per tall_grass tile in ONE draw call!)
+    const tuftsPerTile = 7;
     const grassMeta: { baseX: number; baseZ: number; rotY: number; scaleY: number; phase: number }[] = [];
     for (const tile of map.tallGrassTiles) {
       const wPos = tileToWorld(tile.tx, tile.tz);
       for (let k = 0; k < tuftsPerTile; k++) {
         const angle = (k / tuftsPerTile) * Math.PI * 2 + (tile.tx * 0.7 + tile.tz * 1.1);
-        const rad = k === 0 ? 0.08 : 0.38;
+        const rad = k === 0 ? 0.1 : 0.48;
         grassMeta.push({
           baseX: wPos.x + Math.cos(angle) * rad,
           baseZ: wPos.z + Math.sin(angle) * rad,
           rotY: angle,
-          scaleY: 0.8 + ((tile.tx * 13 + tile.tz * 7 + k * 5) % 5) * 0.1,
+          scaleY: 0.85 + ((tile.tx * 13 + tile.tz * 7 + k * 5) % 6) * 0.11,
           phase: tile.tx * 0.55 + tile.tz * 0.45 + k
         });
       }
@@ -1126,16 +1123,16 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       emissiveIntensity: isDuskOrNight ? 1.4 : 0.15
     });
 
-    const voxTrunkGeo = new THREE.BoxGeometry(0.36, 0.92, 0.36);
-    const voxLeafBaseGeo = new THREE.BoxGeometry(1.18, 0.68, 1.18);
-    const voxLeafMidGeo = new THREE.BoxGeometry(0.86, 0.52, 0.86);
-    const voxLeafTopGeo = new THREE.BoxGeometry(0.48, 0.34, 0.48);
-    const voxPine1Geo = new THREE.BoxGeometry(1.24, 0.52, 1.24);
-    const voxPine2Geo = new THREE.BoxGeometry(0.92, 0.48, 0.92);
-    const voxPine3Geo = new THREE.BoxGeometry(0.56, 0.44, 0.56);
-    const voxRockBaseGeo = new THREE.BoxGeometry(0.95, 0.62, 0.9);
-    const voxRockTopGeo = new THREE.BoxGeometry(0.62, 0.42, 0.58);
-    const voxCrystalGeo = new THREE.BoxGeometry(0.38, 0.95, 0.38);
+    const voxTrunkGeo = new THREE.BoxGeometry(0.44, 1.45, 0.44);
+    const voxLeafBaseGeo = new THREE.BoxGeometry(1.55, 0.95, 1.55);
+    const voxLeafMidGeo = new THREE.BoxGeometry(1.18, 0.72, 1.18);
+    const voxLeafTopGeo = new THREE.BoxGeometry(0.72, 0.48, 0.72);
+    const voxPine1Geo = new THREE.BoxGeometry(1.58, 0.72, 1.58);
+    const voxPine2Geo = new THREE.BoxGeometry(1.18, 0.68, 1.18);
+    const voxPine3Geo = new THREE.BoxGeometry(0.74, 0.62, 0.74);
+    const voxRockBaseGeo = new THREE.BoxGeometry(1.05, 0.68, 0.98);
+    const voxRockTopGeo = new THREE.BoxGeometry(0.68, 0.46, 0.64);
+    const voxCrystalGeo = new THREE.BoxGeometry(0.42, 1.08, 0.42);
 
     let lampLightBudget = 0;
     for (const p of map.props) {
@@ -1144,35 +1141,35 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       if (p.kind === 'tree' || p.kind === 'palm') {
         const g = new THREE.Group();
         g.position.set(pos.x, 0, pos.z);
-        g.scale.setScalar(sc);
+        g.scale.setScalar(sc * 1.12);
         const tr = new THREE.Mesh(voxTrunkGeo, trunkMat);
-        tr.position.y = 0.46;
+        tr.position.y = 0.72;
         tr.castShadow = true;
         const l1 = new THREE.Mesh(voxLeafBaseGeo, leafMat);
-        l1.position.y = 1.18;
+        l1.position.y = 1.72;
         l1.castShadow = true;
         l1.receiveShadow = true;
         const l2 = new THREE.Mesh(voxLeafMidGeo, leafHighlightMat);
-        l2.position.y = 1.66;
+        l2.position.y = 2.42;
         l2.castShadow = true;
         const l3 = new THREE.Mesh(voxLeafTopGeo, leafHighlightMat);
-        l3.position.y = 2.02;
+        l3.position.y = 2.94;
         g.add(tr, l1, l2, l3);
         scene.add(g);
       } else if (p.kind === 'pine') {
         const g = new THREE.Group();
         g.position.set(pos.x, 0, pos.z);
-        g.scale.setScalar(sc);
+        g.scale.setScalar(sc * 1.14);
         const tr = new THREE.Mesh(voxTrunkGeo, trunkMat);
-        tr.position.y = 0.42;
+        tr.position.y = 0.68;
         const c1 = new THREE.Mesh(voxPine1Geo, pineMat);
-        c1.position.y = 1.05;
+        c1.position.y = 1.48;
         c1.castShadow = true;
         const c2 = new THREE.Mesh(voxPine2Geo, leafMat);
-        c2.position.y = 1.5;
+        c2.position.y = 2.12;
         c2.castShadow = true;
         const c3 = new THREE.Mesh(voxPine3Geo, leafHighlightMat);
-        c3.position.y = 1.92;
+        c3.position.y = 2.72;
         c3.castShadow = true;
         g.add(tr, c1, c2, c3);
         scene.add(g);

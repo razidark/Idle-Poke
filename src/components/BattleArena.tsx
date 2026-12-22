@@ -201,7 +201,10 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
     charge: 0
   });
   const [collectedWorldItems, setCollectedWorldItems] = useState<Record<number, number[]>>({});
-  const [encounterFlash, setEncounterFlash] = useState(false);
+  const [encounterTransition, setEncounterTransition] = useState<{
+    active: boolean;
+    variant: 'blinds' | 'iris' | 'curtain' | 'diamond' | 'boss';
+  } | null>(null);
   const [postBattleHold, setPostBattleHold] = useState(false);
   const [bikeActive, setBikeActive] = useState(false);
   const [activeInterior, setActiveInterior] = useState<InteriorKind | null>(null);
@@ -1368,9 +1371,21 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
     forceShiny?: boolean,
     trainerChallengeName?: string
   ) => {
-    setEncounterFlash(true);
-    setTimeout(() => setEncounterFlash(false), 380);
-    dispatch(prev => spawnOverworldEncounter(prev, forcedPokemonId, forceShiny, trainerChallengeName));
+    const isBossOrSpecial =
+      currentRoute.type === 'gym' ||
+      currentRoute.type === 'raid' ||
+      Boolean(forceShiny) ||
+      Boolean(trainerChallengeName);
+    const variants: ('blinds' | 'iris' | 'curtain' | 'diamond')[] = ['blinds', 'iris', 'curtain', 'diamond'];
+    const variant = isBossOrSpecial
+      ? 'boss'
+      : variants[Math.floor(Math.random() * variants.length)];
+
+    setEncounterTransition({ active: true, variant });
+    setTimeout(() => {
+      dispatch(prev => spawnOverworldEncounter(prev, forcedPokemonId, forceShiny, trainerChallengeName));
+    }, 240);
+    setTimeout(() => setEncounterTransition(null), 580);
   };
 
   const handleOverworldStep = () => {
@@ -2941,9 +2956,80 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           </>
         )}
 
-        {/* Classic Pokémon Wild Encounter Transition Flash & Building Door Fade */}
-        {encounterFlash && (
-          <div className="absolute inset-0 z-50 pointer-events-none bg-white/80 animate-pulse" />
+        {/* Authentic Rotating Pokémon RPG Encounter Transitions & Building Door Fade */}
+        {encounterTransition?.active && (
+          <div className="absolute inset-0 z-50 pointer-events-none overflow-hidden">
+            {/* Variant 1: Classic FireRed Horizontal Venetian Blinds */}
+            {encounterTransition.variant === 'blinds' && (
+              <div className="w-full h-full flex flex-col">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={{ x: idx % 2 === 0 ? '-100%' : '100%' }}
+                    animate={{ x: ['0%', '0%', idx % 2 === 0 ? '100%' : '-100%'] }}
+                    transition={{ duration: 0.56, times: [0, 0.45, 1], ease: 'easeInOut' }}
+                    className="flex-1 bg-zinc-950 border-y border-white/10"
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Variant 2: Expanding PokéBall Iris Wipe */}
+            {encounterTransition.variant === 'iris' && (
+              <motion.div
+                initial={{ scale: 0, opacity: 0.95 }}
+                animate={{ scale: [0, 2.6, 0], opacity: [0.95, 1, 0] }}
+                transition={{ duration: 0.56, ease: 'easeInOut' }}
+                className="w-full h-full flex items-center justify-center"
+              >
+                <div className="w-96 h-96 rounded-full bg-zinc-950 border-[14px] border-red-600 shadow-[0_0_80px_rgba(239,68,68,0.85)]" />
+              </motion.div>
+            )}
+
+            {/* Variant 3: Gen 3 Double-Flash + Vertical Curtain Split */}
+            {encounterTransition.variant === 'curtain' && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 0.9, 0, 0.95, 0] }}
+                  transition={{ duration: 0.32 }}
+                  className="absolute inset-0 bg-white"
+                />
+                <motion.div
+                  initial={{ y: '-100%' }}
+                  animate={{ y: ['-100%', '0%', '-100%'] }}
+                  transition={{ duration: 0.55, ease: 'easeInOut' }}
+                  className="absolute inset-x-0 top-0 h-1/2 bg-zinc-950 border-b-2 border-cyan-400"
+                />
+                <motion.div
+                  initial={{ y: '100%' }}
+                  animate={{ y: ['100%', '0%', '100%'] }}
+                  transition={{ duration: 0.55, ease: 'easeInOut' }}
+                  className="absolute inset-x-0 bottom-0 h-1/2 bg-zinc-950 border-t-2 border-cyan-400"
+                />
+              </>
+            )}
+
+            {/* Variant 4: Diagonal Diamond Wipe */}
+            {encounterTransition.variant === 'diamond' && (
+              <motion.div
+                initial={{ scale: 0, rotate: 45, opacity: 1 }}
+                animate={{ scale: [0, 2.8, 0], rotate: 45, opacity: [1, 1, 0] }}
+                transition={{ duration: 0.56, ease: 'easeInOut' }}
+                className="w-full h-full bg-zinc-950 border-4 border-emerald-400"
+              />
+            )}
+
+            {/* Variant 5: Gym / Boss / Shiny Dramatic Golden-Crimson Flash */}
+            {encounterTransition.variant === 'boss' && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 0.95, 0.2, 1, 0] }}
+                transition={{ duration: 0.56 }}
+                className="w-full h-full bg-gradient-to-br from-amber-300 via-white to-rose-500"
+              />
+            )}
+          </div>
         )}
         {doorFade && (
           <div className="absolute inset-0 z-50 pointer-events-none bg-black/85 transition-opacity duration-200" />
