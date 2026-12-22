@@ -2141,6 +2141,14 @@ export const tickRealTimeTimers = (state: GameState): GameState => {
 };
 
 let lastExploreHoldTimestamp = 0;
+let interiorPauseActive = false;
+
+export const setOverworldInteriorActive = (active: boolean) => {
+  interiorPauseActive = active;
+  if (active) {
+    lastExploreHoldTimestamp = 0;
+  }
+};
 
 export const spawnOverworldEncounter = (
   state: GameState,
@@ -2347,6 +2355,10 @@ export const processTick = (state: GameState): GameState => {
   }
 
   if (!state.enemy) {
+    // Pause wild encounters while Trainer is safely inside a 3D Pokémon Center or PokéMart interior!
+    if (interiorPauseActive) {
+      return state;
+    }
     // In Living Kanto Overworld mode, let the 3D Trainer walk into tall grass / gym door to trigger encounters!
     if (state.settings.worldExploreMode !== false) {
       // If manual exploration is active (Auto-Walk OFF), never force-spawn encounters until trainer steps in grass

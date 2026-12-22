@@ -19,7 +19,8 @@ import {
   getGameStagesProgress,
   tryAutoAdvanceRoute,
   spawnOverworldEncounter,
-  incrementOverworldEggSteps
+  incrementOverworldEggSteps,
+  setOverworldInteriorActive
 } from '../engine/combat';
 import { getSpriteUrl, getSprite, getPixelSprite, get3DHomeModel, handleSpriteError } from '../utils/helpers';
 import { getTypeColor } from '../utils/colors';
@@ -42,6 +43,7 @@ import {
   playBossEncounterAlert,
   playBikeBellSound,
   playDialogueBlipSound,
+  playDoorSlideSound,
   getBgmTrackForRoute,
   BGM_TRACK_NAMES
 } from '../utils/audio';
@@ -51,6 +53,7 @@ import { MoveEffectsOverlay, ActiveMoveFX } from './MoveEffectsOverlay';
 import { BattleStage3D, Pokemon3DOrientation } from './BattleStage3D';
 import { BattleStage2D, FieldForageReward } from './BattleStage2D';
 import { OverworldStage3D, OverworldTrainerPos } from './OverworldStage3D';
+import { InteriorStage3D, InteriorKind } from './InteriorStage3D';
 import { PokemonCenterStation } from './PokemonCenterStation';
 import { getMultiplier } from '../engine/typeChart';
 import {
@@ -168,10 +171,11 @@ interface BattleArenaProps {
   onOpenManageMoves?: () => void;
   onOpenStatusPanel?: () => void;
   onOpenShop?: () => void;
+  onOpenParty?: () => void;
   stageSize?: 'compact' | 'normal' | 'large' | 'fullscreen';
 }
 
-export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenStatusPanel, onOpenShop, stageSize = 'normal' }) => {
+export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenStatusPanel, onOpenShop, onOpenParty, stageSize = 'normal' }) => {
   const { state, dispatch } = useGameContext();
   const player = state.party[state.activePokemonIndex];
   const enemy = state.enemy;
@@ -200,6 +204,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
   const [encounterFlash, setEncounterFlash] = useState(false);
   const [postBattleHold, setPostBattleHold] = useState(false);
   const [bikeActive, setBikeActive] = useState(false);
+  const [activeInterior, setActiveInterior] = useState<InteriorKind | null>(null);
+  const [autoHealInterior, setAutoHealInterior] = useState(false);
+  const [pendingClinicVisit, setPendingClinicVisit] = useState(false);
+  const [doorFade, setDoorFade] = useState(false);
+  const prevClinicHealRef = useRef<number>(state.healCooldown);
   const [claimedGiftZones, setClaimedGiftZones] = useState<number[]>([]);
   const [activeNpcDialogue, setActiveNpcDialogue] = useState<{
     speaker: string;
@@ -1307,6 +1316,48 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
   }, [displayedEnemy, worldExploreMode]);
 
   const isOverworldActive = worldExploreMode && !displayedEnemy && !postBattleHold;
+  const isInteriorActive = isOverworldActive && activeInterior !== null;
+
+  // Keep combat.ts aware when Trainer is safely inside a 3D Pokémon Center or PokéMart interior
+  useEffect(() => {
+    setOverworldInteriorActive(isInteriorActive);
+    return () => setOverworldInteriorActive(false);
+  }, [isInteriorActive]);
+
+  // Close interior automatically if user switches routes or switches to direct Arena mode
+  useEffect(() => {
+    setActiveInterior(null);
+    setAutoHealInterior(false);
+    setPendingClinicVisit(false);
+  }, [state.currentRoute, worldExploreMode]);
+
+  // Whenever healCooldown begins in World Mode, guide the Trainer all the way to the Pokémon Center door reliably!
+  useEffect(() => {
+    if (prevClinicHealRef.current === 0 && state.healCooldown > 0 && worldExploreMode && activeInterior === null) {
+      setPendingClinicVisit(true);
+    }
+    prevClinicHealRef.current = state.healCooldown;
+  }, [state.healCooldown, worldExploreMode, activeInterior]);
+
+  const enterInterior = (kind: InteriorKind, isAutoHeal = false) => {
+    playDoorSlideSound();
+    setActiveNpcDialogue(null);
+    setDoorFade(true);
+    setTimeout(() => {
+      setAutoHealInterior(isAutoHeal);
+      setActiveInterior(kind);
+    }, 150);
+    setTimeout(() => setDoorFade(false), 380);
+  };
+
+  const exitInterior = () => {
+    setDoorFade(true);
+    setTimeout(() => {
+      setActiveInterior(null);
+      setAutoHealInterior(false);
+    }, 140);
+    setTimeout(() => setDoorFade(false), 360);
+  };
   const canAutoAdvanceNow =
     Boolean(state.settings.autoAdvanceRoute) &&
     state.currentRoute < 32 &&
@@ -1449,8 +1500,51 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           isShaking ? 'animate-screen-shake' : ''
         } ${is3D ? 'ring-1 ring-cyan-500/40' : 'ring-1 ring-amber-500/20'}`}
       >
-        {/* Background: Living Kanto 3D Overworld OR Three.js 3D Colosseum OR Enhanced 2D Stadium */}
-        {isOverworldActive ? (
+        {/* Background: 3D Interior (Pokémon Center / PokéMart) OR Living Kanto 3D Overworld OR Battle Stadium */}
+        {isInteriorActive && activeInterior ? (
+          <InteriorStage3D
+            kind={activeInterior}
+            cityHub={currentRoute.cityHub}
+            routeName={currentRoute.name}
+            partyCount={state.party.length || 3}
+            playerPokemonId={player?.pokemonId || 4}
+            playerIsShiny={Boolean(player?.isShiny)}
+            isHealing={state.healCooldown > 0}
+            autoWalk={autoWalkOverworld}
+            autoHealSession={autoHealInterior}
+            onStartHeal={() => {
+              dispatch(prev => ({
+                ...prev,
+                healCooldown: Math.max(prev.healCooldown, 3),
+                activePokemonIndex:
+                  prev.party[prev.activePokemonIndex]?.status === 'fainted' ? 0 : prev.activePokemonIndex,
+                party: prev.party.map(restorePokemonFull),
+                logs: ['🏥 Enfermeira Joy & Chansey restauraram 100% do HP e PP da sua equipe!', ...prev.logs].slice(0, 50)
+              }));
+              onShowToast('🏥 Enfermeira Joy restaurou 100% da sua equipe no Centro Pokémon!', 'success');
+            }}
+            onFinishHealAndExit={() => {
+              dispatch(prev => ({
+                ...prev,
+                healCooldown: 0,
+                party: prev.party.map(restorePokemonFull)
+              }));
+              exitInterior();
+            }}
+            onExitToOverworld={() => {
+              if (state.healCooldown > 0) {
+                dispatch(prev => ({ ...prev, healCooldown: 0 }));
+              }
+              exitInterior();
+            }}
+            onOpenShop={() => {
+              onOpenShop?.();
+            }}
+            onOpenPartyPc={() => {
+              onOpenParty?.();
+            }}
+          />
+        ) : isOverworldActive ? (
           <OverworldStage3D
             routeNumber={state.currentRoute}
             routeType={currentRoute.type || 'route'}
@@ -1459,7 +1553,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
             gameSpeed={gameSpeed}
             autoWalk={autoWalkOverworld}
             bikeActive={bikeActive}
-            isHealing={state.healCooldown > 0}
+            isHealing={state.healCooldown > 0 || pendingClinicVisit}
             shouldAutoAdvance={canAutoAdvanceNow}
             canAdvanceManually={state.currentRoute < 32 && routeKills >= 10}
             playerPokemonId={player?.pokemonId || 4}
@@ -1524,21 +1618,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
               onShowToast(`❤️ ${pName} adorou o carinho e está super animado para explorar Kanto!`, 'success');
             }}
             onClickPokeCenter={() => {
-              if (state.healCooldown > 0) return;
-              playHealSound(state.party.length || 3);
-              dispatch(prev => ({
-                ...prev,
-                healCooldown: 4,
-                activePokemonIndex:
-                  prev.party[prev.activePokemonIndex]?.status === 'fainted' ? 0 : prev.activePokemonIndex,
-                party: prev.party.map(restorePokemonFull),
-                logs: ['🏥 Centro Pokémon: Restaurando HP e PP de toda a equipe!', ...prev.logs].slice(0, 50)
-              }));
-              onShowToast('🏥 Equipe curada no Centro Pokémon!', 'success');
+              enterInterior('pokecenter', false);
+            }}
+            onEnterPokeCenterDoor={() => {
+              if (state.healCooldown > 0 || pendingClinicVisit) {
+                setPendingClinicVisit(false);
+                enterInterior('pokecenter', true);
+              }
             }}
             onClickPokeMart={() => {
-              playButtonSound();
-              onOpenShop?.();
+              enterInterior('pokemart', false);
             }}
           />
         ) : is3D ? (
@@ -2852,13 +2941,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           </>
         )}
 
-        {/* Classic Pokémon Wild Encounter Transition Flash */}
+        {/* Classic Pokémon Wild Encounter Transition Flash & Building Door Fade */}
         {encounterFlash && (
           <div className="absolute inset-0 z-50 pointer-events-none bg-white/80 animate-pulse" />
         )}
+        {doorFade && (
+          <div className="absolute inset-0 z-50 pointer-events-none bg-black/85 transition-opacity duration-200" />
+        )}
 
-        {/* Living Overworld Explorer HUD Bar (Shown while Trainer & Partner Pokémon are walking in Kanto!) */}
-        {isOverworldActive && (
+        {/* Living Overworld Explorer HUD Bar (Shown while Trainer & Partner Pokémon are walking outdoors in Kanto!) */}
+        {isOverworldActive && !isInteriorActive && (
           <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-25 pointer-events-auto max-w-[94%] w-fit">
             <div className="hud-glass-panel border border-emerald-500/45 rounded-2xl px-3 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.75)] flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-xs">
               <div className="flex flex-col min-w-[155px] sm:min-w-[205px]">
@@ -2902,6 +2994,22 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 title="Montar/Descer da Bicicleta de Kanto (+48% velocidade • Tecla C)"
               >
                 🚲 {bikeActive ? 'Bike ON' : 'Bike'}
+              </button>
+
+              <button
+                onClick={() => enterInterior('pokecenter', false)}
+                className="px-2 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900/90 border border-rose-500/60 text-rose-200 text-[10px] font-extrabold transition cursor-pointer active:scale-95 whitespace-nowrap"
+                title="Entrar no Centro Pokémon 3D para curar com a Enfermeira Joy & Chansey"
+              >
+                🏥 Centro
+              </button>
+
+              <button
+                onClick={() => enterInterior('pokemart', false)}
+                className="px-2 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900/90 border border-sky-500/60 text-sky-200 text-[10px] font-extrabold transition cursor-pointer active:scale-95 whitespace-nowrap"
+                title="Entrar na Loja PokéMart 3D"
+              >
+                🛒 Loja
               </button>
 
               <button

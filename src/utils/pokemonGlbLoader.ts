@@ -26,8 +26,14 @@ const BIRD_WING_ARM_SPECIES = new Set<number>([
 ]);
 
 // Grounded / perching birds whose T-pose wings should rest slightly folded down & swept back
+// Note: #16 Pidgey & #21 Spearow GLBs have full spread flying wings, so they hover & flap dynamically!
 const PERCHING_BIRD_SPECIES = new Set<number>([
-  16, 21, 83
+  83
+]);
+
+// Active hovering/flapping birds whose wings perform full aerodynamic upstroke/downstroke + synced body lift
+const FLYING_BIRD_SPECIES = new Set<number>([
+  16, 17, 18, 21, 22, 142, 144, 145
 ]);
 
 // Winged species whose wings are rigged on LShoulder / RShoulder directly (no LArm)
@@ -57,7 +63,7 @@ const GENTLE_LIMB_SPECIES = new Set<number>([
 ]);
 
 const FLOATING_SPECIES = new Set<number>([
-  12, 15, 17, 18, 22, 41, 42, 49, 63, 64, 65, 81, 82, 92, 93, 94, 100, 101, 109, 110, 120, 121, 137, 142, 144, 145, 146, 150, 151
+  12, 15, 16, 17, 18, 21, 22, 41, 42, 49, 63, 64, 65, 81, 82, 92, 93, 94, 100, 101, 109, 110, 120, 121, 137, 142, 144, 145, 146, 150, 151
 ]);
 
 const SERPENT_SPECIES = new Set<number>([
@@ -240,6 +246,7 @@ function createProceduralSkeletonRig(
 
   const isBirdWingArms = BIRD_WING_ARM_SPECIES.has(pokemonId);
   const isPerchingBird = PERCHING_BIRD_SPECIES.has(pokemonId);
+  const isFlyingBird = FLYING_BIRD_SPECIES.has(pokemonId);
   const isShoulderWing = SHOULDER_WING_SPECIES.has(pokemonId);
   const isFeelerWing = FEELER_WING_SPECIES.has(pokemonId);
   const isQuadruped = QUADRUPED_SPECIES.has(pokemonId);
@@ -456,11 +463,27 @@ function createProceduralSkeletonRig(
     const breath = Math.sin(phaseTime * 2.7);
     const sway = Math.sin(phaseTime * 1.45);
 
-    // Subtle whole-body squash/stretch & hover (especially brings boneless models like Snorlax/Gastly/Clefairy/Lapras to life!)
+    // Aerodynamic flight rhythm for flying birds (Pidgey, Pidgeotto, Pidgeot, Spearow, Fearow, Aerodactyl, Articuno, Zapdos)
+    const isSmallBird = pokemonId === 16 || pokemonId === 21;
+    const isInsectBuzz = pokemonId === 12 || pokemonId === 49 || pokemonId === 123;
+    const wingFreq =
+      currentAction === 'attack'
+        ? (isInsectBuzz ? 16.5 : isSmallBird ? 14.5 : 11.0)
+        : (isInsectBuzz ? 10.0 : isSmallBird ? 9.2 : isFlyingBird ? 6.6 : 4.6);
+
+    // Asymmetric bird stroke: snappy powerful downstroke, fluid sweeping upstroke (just like Gen 6/7/8 official animations!)
+    const wingPhase = phaseTime * wingFreq;
+    const birdWave = Math.sin(wingPhase) + 0.2 * Math.sin(2 * wingPhase - 0.35);
+
+    // Subtle whole-body squash/stretch & wingbeat-synchronized hover lift!
     let stretchY = 1 + breath * (hasSkeletonAnimTargets ? 0.014 : 0.042);
     let stretchXZ = 1 - breath * (hasSkeletonAnimTargets ? 0.007 : 0.022);
-    let hoverY = isFloating ? Math.sin(phaseTime * 2.4) * 0.1 + 0.12 : 0;
-    let bodyPitch = 0;
+    let hoverY = isFlyingBird
+      ? 0.24 + Math.sin(wingPhase - 1.25) * (isSmallBird ? 0.11 : 0.14)
+      : isFloating
+      ? Math.sin(phaseTime * 2.4) * 0.1 + 0.12
+      : 0;
+    let bodyPitch = isFlyingBird ? Math.sin(wingPhase - 0.6) * 0.08 : 0;
 
     if (currentAction === 'attack') {
       const p = Math.min(1, actionElapsed / 0.58);
@@ -567,21 +590,18 @@ function createProceduralSkeletonRig(
       applyRuntimeModelDelta(entry, _deltaModelQ);
     }
 
-    // Wing flap in wrapper-local model space (Z-axis = up/down wing stroke; insects/butterflies also flutter around Y)
-    const isInsectBuzz = pokemonId === 12 || pokemonId === 49 || pokemonId === 123;
-    const wingFreq =
-      currentAction === 'attack'
-        ? (isInsectBuzz ? 16.0 : 10.5)
-        : (isInsectBuzz ? 9.5 : isPerchingBird ? 4.4 : 5.8);
+    // Wing flap in wrapper-local model space (Z-axis = vertical lift stroke, Y = forward sweep, X = feather pitch)
     const baseFlapAmp =
       currentAction === 'faint'
         ? 0.03
         : currentAction === 'attack'
-        ? (isPerchingBird ? 0.34 : 0.42)
-        : (isPerchingBird ? 0.14 : isInsectBuzz ? 0.36 : 0.28);
+        ? (isPerchingBird ? 0.32 : 0.68)
+        : (isPerchingBird ? 0.16 : isInsectBuzz ? 0.38 : isSmallBird ? 0.56 : isFlyingBird ? 0.48 : 0.3);
 
-    const primaryFlap = Math.sin(phaseTime * wingFreq) * baseFlapAmp;
-    const secondaryFlap = Math.sin(phaseTime * wingFreq - 0.65) * (baseFlapAmp * 0.52);
+    const primaryFlap = (isFlyingBird ? birdWave : Math.sin(wingPhase)) * baseFlapAmp;
+    const secondaryFlap = Math.sin(wingPhase - 0.92) * (baseFlapAmp * (isFlyingBird ? 0.72 : 0.52));
+    const wingSweepY = isFlyingBird ? Math.cos(wingPhase) * (baseFlapAmp * 0.28) : 0;
+    const wingPitchX = isFlyingBird ? Math.cos(wingPhase) * (baseFlapAmp * 0.22) : 0;
 
     for (const entry of primaryWings) {
       if (isInsectBuzz) {
@@ -592,25 +612,47 @@ function createProceduralSkeletonRig(
         _extraModelQ.setFromAxisAngle(_axisVec, primaryFlap * 0.25 * entry.side);
         _deltaModelQ.multiply(_extraModelQ);
       } else {
-        // Birds, bats, & dragons: clean vertical up/down stroke around model-local Z (+theta lifts +X left wing UP)
+        // Birds, bats, & dragons: natural upward/downward wing stroke + aerodynamic forward sweep & feather twist
         _axisVec.set(0, 0, 1);
         _deltaModelQ.setFromAxisAngle(_axisVec, primaryFlap * entry.side * entry.weight);
+        if (isFlyingBird) {
+          _axisVec.set(0, 1, 0);
+          _extraModelQ.setFromAxisAngle(_axisVec, wingSweepY * entry.side);
+          _deltaModelQ.multiply(_extraModelQ);
+          _axisVec.set(1, 0, 0);
+          _extraModelQ.setFromAxisAngle(_axisVec, wingPitchX);
+          _deltaModelQ.multiply(_extraModelQ);
+        }
       }
       applyRuntimeModelDelta(entry, _deltaModelQ);
     }
 
     for (const entry of secondaryWings) {
+      // Outer wingtip bends gracefully behind primary stroke (whipping down on power stroke, folding subtly on upstroke)
       _axisVec.set(0, 0, 1);
       _deltaModelQ.setFromAxisAngle(_axisVec, secondaryFlap * entry.side * entry.weight);
+      if (isFlyingBird) {
+        _axisVec.set(0, 1, 0);
+        _extraModelQ.setFromAxisAngle(_axisVec, -Math.max(0, Math.sin(wingPhase - 0.4)) * 0.22 * entry.side);
+        _deltaModelQ.multiply(_extraModelQ);
+      }
       applyRuntimeModelDelta(entry, _deltaModelQ);
     }
 
     for (let i = 0; i < tails.length; i++) {
       const entry = tails[i];
-      const wave = Math.sin(phaseTime * tailFreq - i * 0.6) * tailAmp;
-      _axisVec.set(0, 1, 0);
-      _deltaModelQ.setFromAxisAngle(_axisVec, wave);
-      applyRuntimeModelDelta(entry, _deltaModelQ);
+      if (isFlyingBird) {
+        // Bird tail feathers pitch gently to counterbalance every wingbeat!
+        const tailBalance = -Math.sin(wingPhase - 0.4) * 0.16;
+        _axisVec.set(1, 0, 0);
+        _deltaModelQ.setFromAxisAngle(_axisVec, tailBalance);
+        applyRuntimeModelDelta(entry, _deltaModelQ);
+      } else {
+        const wave = Math.sin(phaseTime * tailFreq - i * 0.6) * tailAmp;
+        _axisVec.set(0, 1, 0);
+        _deltaModelQ.setFromAxisAngle(_axisVec, wave);
+        applyRuntimeModelDelta(entry, _deltaModelQ);
+      }
     }
   };
 

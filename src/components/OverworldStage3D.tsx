@@ -56,6 +56,7 @@ export interface OverworldStage3DProps {
   onAdvanceRoute: () => void;
   onClickPokeCenter?: () => void;
   onClickPokeMart?: () => void;
+  onEnterPokeCenterDoor?: () => void;
   onClickLab?: () => void;
   onInteractNpc?: (npc: OverworldNpc) => void;
   onPetPartner?: () => void;
@@ -827,6 +828,7 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   onAdvanceRoute,
   onClickPokeCenter,
   onClickPokeMart,
+  onEnterPokeCenterDoor,
   onClickLab,
   onInteractNpc,
   onPetPartner,
@@ -869,6 +871,8 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
   onClickPokeCenterRef.current = onClickPokeCenter;
   const onClickPokeMartRef = useRef(onClickPokeMart);
   onClickPokeMartRef.current = onClickPokeMart;
+  const onEnterPokeCenterDoorRef = useRef(onEnterPokeCenterDoor);
+  onEnterPokeCenterDoorRef.current = onEnterPokeCenterDoor;
   const onClickLabRef = useRef(onClickLab);
   onClickLabRef.current = onClickLab;
   const onInteractNpcRef = useRef(onInteractNpc);
@@ -1785,6 +1789,14 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
         } else if (ev.type === 'item_pickup' && ev.itemIndex !== undefined) {
           playItemPickupSound();
           onCollectWorldItemRef.current(ev.itemIndex);
+        } else if (ev.type === 'center_arrived') {
+          onSaveTrainerPosRef.current?.({
+            routeId: routeNumber,
+            x: controller.x,
+            z: controller.z,
+            yaw: controller.yaw
+          });
+          onEnterPokeCenterDoorRef.current?.();
         } else if (ev.type === 'advance_route') {
           onAdvanceRouteRef.current();
         } else if (ev.type === 'encounter_trigger') {

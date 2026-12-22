@@ -1906,3 +1906,38 @@ export const playDialogueBlipSound = () => {
   });
 };
 
+export const playDoorSlideSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  // Classic automatic glass sliding door whoosh + soft welcome chime
+  playFilteredNoiseBurst({
+    bus: 'sfx',
+    startTime: now,
+    duration: 0.16,
+    peakGain: 0.032,
+    filterType: 'bandpass',
+    freqStart: 900,
+    freqEnd: 2200,
+    q: 1.5
+  });
+  playShapedTone({
+    bus: 'sfx',
+    type: 'sine',
+    freqStart: 659.25,
+    startTime: now + 0.06,
+    duration: 0.12,
+    peakGain: 0.045
+  });
+  playShapedTone({
+    bus: 'sfx',
+    type: 'sine',
+    freqStart: 987.77,
+    startTime: now + 0.14,
+    duration: 0.18,
+    peakGain: 0.048
+  });
+};
+

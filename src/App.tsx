@@ -343,6 +343,7 @@ const MainDashboard: React.FC = () => {
               onShowToast={showToast}
               onOpenStatusPanel={() => setShowStatusModal(true)}
               onOpenShop={() => handleOpenModal('shop')}
+              onOpenParty={() => handleOpenModal('party')}
               stageSize="fullscreen"
             />
           </div>
@@ -447,6 +448,7 @@ const MainDashboard: React.FC = () => {
                   onShowToast={showToast}
                   onOpenStatusPanel={() => setShowStatusModal(true)}
                   onOpenShop={() => handleOpenModal('shop')}
+                  onOpenParty={() => handleOpenModal('party')}
                   stageSize={stageSize}
                 />
               </div>
