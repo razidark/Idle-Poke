@@ -234,6 +234,22 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const eggCount = state.eggs?.length || 0;
   const isImmersive = state.settings.uiLayoutMode !== 'classic';
   const is3D = Boolean(state.settings.arena3DMode);
+  const isWorldMode = state.settings.worldExploreMode !== false;
+
+  const toggleWorldMode = () => {
+    playUiClickSound();
+    const next = !isWorldMode;
+    dispatch(prev => ({
+      ...prev,
+      settings: { ...prev.settings, worldExploreMode: next }
+    }));
+    onShowToast(
+      next
+        ? '🗺️ Modo Mundo Vivo 3D Ativado: Treinador e Pokémon caminham por Kanto!'
+        : '⚔️ Modo Arena Direta Ativado: Combates contínuos no estádio!',
+      'info'
+    );
+  };
 
   const toggleDimensionMode = (target3D?: boolean) => {
     playUiClickSound();
@@ -397,6 +413,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         {/* Right: Clean, Streamlined Action Controls (No Clutter or Overflow) */}
         <div className="flex items-center gap-1.5 shrink-0">
           
+          {/* 0. Quick Living World / Arena Toggle */}
+          <button
+            onClick={toggleWorldMode}
+            className={`px-2 py-1 sm:py-1.5 rounded-lg border text-[10px] sm:text-xs font-extrabold transition cursor-pointer active:scale-95 shrink-0 ${
+              isWorldMode
+                ? 'bg-emerald-600/25 border-emerald-400/70 text-emerald-200 hover:bg-emerald-600/40'
+                : 'bg-zinc-900 border-zinc-700/80 text-zinc-300 hover:text-white hover:bg-zinc-800'
+            }`}
+            title={isWorldMode ? 'Mundo Vivo 3D Ativo (clique para Arena Direta)' : 'Arena Direta Ativa (clique para Mundo Vivo 3D)'}
+          >
+            {isWorldMode ? '🗺️ Mundo' : '⚔️ Arena'}
+          </button>
+
           {/* 1. Direct 3D / 2D Switch (Fully visible on Mobile & Desktop) */}
           <div
             className="flex items-center bg-zinc-900 border border-zinc-700/80 rounded-lg p-0.5 shadow-inner shrink-0"

@@ -201,6 +201,13 @@ export type WeatherType =
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
 
+export type OverworldPhase =
+  | 'exploring'
+  | 'encounter_alert'
+  | 'battle'
+  | 'healing'
+  | 'route_travel';
+
 export interface LastCombatAction {
   id: number;
   timestamp: number;
@@ -303,6 +310,8 @@ export interface GameState {
     autoAdvanceRoute?: boolean;
     autoAdvanceRequiresCaught?: boolean;
     autoAdvanceRequiresShiny?: boolean;
+    worldExploreMode?: boolean;
+    autoWalkOverworld?: boolean;
   };
   pokedex: number[]; 
   caught: number[];

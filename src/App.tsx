@@ -225,16 +225,19 @@ const MainDashboard: React.FC = () => {
         return;
       }
 
-      // S: Status & Timed Effects Panel
+      // S: Status & Timed Effects Panel (don't hijack WASD movement while exploring the 3D Overworld!)
       if (e.key === 's' || e.key === 'S') {
-        setShowStatusModal(prev => !prev);
+        const isExploringWorld = state.settings.worldExploreMode !== false && !state.enemy;
+        if (!isExploringWorld || e.shiftKey) {
+          setShowStatusModal(prev => !prev);
+        }
         return;
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal, showShortcutsModal, showStatusModal, state.vipPass, state.healCooldown, state.party, state.settings.bgmEnabled, showToast, dispatch]);
+  }, [activeModal, showShortcutsModal, showStatusModal, state.vipPass, state.healCooldown, state.party, state.enemy, state.settings.bgmEnabled, state.settings.worldExploreMode, showToast, dispatch]);
 
 
 
@@ -339,6 +342,7 @@ const MainDashboard: React.FC = () => {
             <BattleArena
               onShowToast={showToast}
               onOpenStatusPanel={() => setShowStatusModal(true)}
+              onOpenShop={() => handleOpenModal('shop')}
               stageSize="fullscreen"
             />
           </div>
@@ -442,6 +446,7 @@ const MainDashboard: React.FC = () => {
                 <BattleArena
                   onShowToast={showToast}
                   onOpenStatusPanel={() => setShowStatusModal(true)}
+                  onOpenShop={() => handleOpenModal('shop')}
                   stageSize={stageSize}
                 />
               </div>

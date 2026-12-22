@@ -148,6 +148,8 @@ const normalizeGameState = (raw: GameState): GameState => {
       arena3DMode: isFirstProMigration ? true : (raw.settings?.arena3DMode ?? true),
       arena3D2Mode: raw.settings?.arena3D2Mode ?? true,
       cameraPreset3D: raw.settings?.cameraPreset3D || 'cinematic',
+      worldExploreMode: raw.settings?.worldExploreMode !== undefined ? Boolean(raw.settings.worldExploreMode) : true,
+      autoWalkOverworld: raw.settings?.autoWalkOverworld !== undefined ? Boolean(raw.settings.autoWalkOverworld) : true,
       catchFilterVersion: 2,
       catchSettings: effectiveCatchSettings,
       catchMode: effectiveCatchMode

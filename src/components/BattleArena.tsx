@@ -17,7 +17,9 @@ import {
   promoteStrongestAndCleanWeakerDuplicates,
   getRouteCompletionStats,
   getGameStagesProgress,
-  tryAutoAdvanceRoute
+  tryAutoAdvanceRoute,
+  spawnOverworldEncounter,
+  incrementOverworldEggSteps
 } from '../engine/combat';
 import { getSpriteUrl, getSprite, getPixelSprite, get3DHomeModel, handleSpriteError } from '../utils/helpers';
 import { getTypeColor } from '../utils/colors';
@@ -46,6 +48,7 @@ import { WeatherEngine } from './WeatherEngine';
 import { MoveEffectsOverlay, ActiveMoveFX } from './MoveEffectsOverlay';
 import { BattleStage3D, Pokemon3DOrientation } from './BattleStage3D';
 import { BattleStage2D, FieldForageReward } from './BattleStage2D';
+import { OverworldStage3D, OverworldTrainerPos } from './OverworldStage3D';
 import { PokemonCenterStation } from './PokemonCenterStation';
 import { getMultiplier } from '../engine/typeChart';
 import {
@@ -162,10 +165,11 @@ interface BattleArenaProps {
   onShowToast: (msg: string, type?: 'info' | 'success' | 'warn' | 'error') => void;
   onOpenManageMoves?: () => void;
   onOpenStatusPanel?: () => void;
+  onOpenShop?: () => void;
   stageSize?: 'compact' | 'normal' | 'large' | 'fullscreen';
 }
 
-export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenStatusPanel, stageSize = 'normal' }) => {
+export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenStatusPanel, onOpenShop, stageSize = 'normal' }) => {
   const { state, dispatch } = useGameContext();
   const player = state.party[state.activePokemonIndex];
   const enemy = state.enemy;
@@ -177,12 +181,23 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
   const catchSettings = getEffectiveCatchSettings(state);
   const is3D = Boolean(state.settings.arena3DMode);
   const is3D2 = is3D && Boolean(state.settings.arena3D2Mode);
+  const worldExploreMode = state.settings.worldExploreMode !== false;
+  const autoWalkOverworld = state.settings.autoWalkOverworld !== false;
   const autoHealOn = state.settings.autoHeal !== false;
   const gameSpeed = state.settings.gameSpeed || 1;
   const turnCooldownDurationMs = getTurnCooldownMs(gameSpeed);
   const isFullscreen = stageSize === 'fullscreen';
   const [liveClock, setLiveClock] = useState<string>(() => getFormattedRealClock());
   const prevRouteRef = useRef<number>(state.currentRoute);
+  const trainerPosRef = useRef<OverworldTrainerPos | null>(null);
+  const [overworldStatus, setOverworldStatus] = useState<{ text: string; charge: number }>({
+    text: '🌿 Explorando a rota...',
+    charge: 0
+  });
+  const [collectedWorldItems, setCollectedWorldItems] = useState<Record<number, number[]>>({});
+  const [encounterFlash, setEncounterFlash] = useState(false);
+  const [postBattleHold, setPostBattleHold] = useState(false);
+  const prevHadEnemyRef = useRef<boolean>(Boolean(enemy));
   const [zoneBanner, setZoneBanner] = useState<{
     id: number;
     name: string;
@@ -1267,6 +1282,114 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
       }
     : null;
 
+  // Brief post-battle settle hold before smoothly returning from Battle Stadium to the Living 3D Overworld
+  useEffect(() => {
+    const hasEnemyNow = Boolean(displayedEnemy);
+    if (prevHadEnemyRef.current && !hasEnemyNow && worldExploreMode) {
+      setPostBattleHold(true);
+      const t = setTimeout(() => setPostBattleHold(false), 450);
+      prevHadEnemyRef.current = hasEnemyNow;
+      return () => clearTimeout(t);
+    }
+    prevHadEnemyRef.current = hasEnemyNow;
+  }, [displayedEnemy, worldExploreMode]);
+
+  const isOverworldActive = worldExploreMode && !displayedEnemy && !postBattleHold;
+  const canAutoAdvanceNow =
+    Boolean(state.settings.autoAdvanceRoute) &&
+    state.currentRoute < 32 &&
+    tryAutoAdvanceRoute(state).advanced;
+
+  const handleOverworldTriggerEncounter = (
+    forcedPokemonId?: number,
+    forceShiny?: boolean,
+    trainerChallengeName?: string
+  ) => {
+    setEncounterFlash(true);
+    setTimeout(() => setEncounterFlash(false), 380);
+    dispatch(prev => spawnOverworldEncounter(prev, forcedPokemonId, forceShiny, trainerChallengeName));
+  };
+
+  const handleOverworldStep = () => {
+    if ((state.eggs?.length || 0) > 0) {
+      dispatch(prev => incrementOverworldEggSteps(prev, 1));
+    }
+  };
+
+  const handleCollectWorldItem = (itemIndex: number) => {
+    const curRouteId = state.currentRoute;
+    setCollectedWorldItems(prev => {
+      const existing = prev[curRouteId] || [];
+      if (existing.includes(itemIndex)) return prev;
+      return { ...prev, [curRouteId]: [...existing, itemIndex] };
+    });
+    const bonusDollars = 45 + curRouteId * 18;
+    const givePotion = (itemIndex + curRouteId) % 3 === 0;
+    dispatch(prev => ({
+      ...prev,
+      inventory: {
+        ...prev.inventory,
+        pokeDollars: prev.inventory.pokeDollars + bonusDollars,
+        pokeBall: prev.inventory.pokeBall + (givePotion ? 0 : 1),
+        potion: prev.inventory.potion + (givePotion ? 1 : 0)
+      },
+      logs: [
+        `🔴 Item encontrado no mapa: +₽${bonusDollars} e +1 ${givePotion ? 'Poção' : 'PokéBola'}!`,
+        ...prev.logs
+      ].slice(0, 50)
+    }));
+    onShowToast(
+      `🔴 Item de Rota encontrado! +₽${bonusDollars} e +1 ${givePotion ? 'Poção' : 'PokéBola'}!`,
+      'success'
+    );
+  };
+
+  const handleOverworldAdvanceRoute = () => {
+    if (state.currentRoute >= 32 || routeKills < 10) return;
+    playButtonSound();
+    const nextId = state.currentRoute + 1;
+    const newW = rollRouteWeather(nextId, timeInfo.id, state.currentWeather);
+    trainerPosRef.current = null;
+    dispatch(prev => ({
+      ...prev,
+      currentRoute: nextId,
+      currentWeather: newW,
+      weatherTimer: getNextWeatherDurationSeconds(nextId),
+      enemy: null,
+      logs: [`🚩 Atravessou o portão rumo a ${ROUTES[nextId]?.name}!`, ...prev.logs].slice(0, 50)
+    }));
+    onShowToast(`🚩 Chegou em ${ROUTES[nextId]?.name}!`, 'success');
+  };
+
+  const toggleWorldExploreMode = (nextWorld: boolean) => {
+    playButtonSound();
+    dispatch(prev => ({
+      ...prev,
+      settings: { ...prev.settings, worldExploreMode: nextWorld }
+    }));
+    onShowToast(
+      nextWorld
+        ? '🗺️ Modo Mundo Vivo 3D Ativado: Treinador e Pokémon caminham pelo mapa de Kanto!'
+        : '⚔️ Modo Arena Direta Ativado: Combates contínuos direto no estádio!',
+      'info'
+    );
+  };
+
+  const toggleAutoWalkOverworld = () => {
+    playButtonSound();
+    const next = !autoWalkOverworld;
+    dispatch(prev => ({
+      ...prev,
+      settings: { ...prev.settings, autoWalkOverworld: next }
+    }));
+    onShowToast(
+      next
+        ? '🚶 Auto-Caminhada ATIVADA: Seu Treinador explora, busca grama alta e avança sozinho!'
+        : '🎮 Exploração Manual ATIVADA: Use WASD/Setas ou clique no mapa para caminhar livremente!',
+      'info'
+    );
+  };
+
   const getBallSpriteUrl = (ball: BallType) => {
     if (ball === 'masterBall') return '/sprites/items/master-ball.png';
     if (ball === 'ultraBall') return '/sprites/items/ultra-ball.png';
@@ -1283,8 +1406,72 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           isShaking ? 'animate-screen-shake' : ''
         } ${is3D ? 'ring-1 ring-cyan-500/40' : 'ring-1 ring-amber-500/20'}`}
       >
-        {/* Background: Either Three.js N64 3D WebGL Colosseum OR Enhanced 2D Stadium Scene */}
-        {is3D ? (
+        {/* Background: Living Kanto 3D Overworld OR Three.js 3D Colosseum OR Enhanced 2D Stadium */}
+        {isOverworldActive ? (
+          <OverworldStage3D
+            routeNumber={state.currentRoute}
+            routeType={currentRoute.type || 'route'}
+            weather={weatherInfo.id}
+            timeOfDay={timeInfo.id}
+            gameSpeed={gameSpeed}
+            autoWalk={autoWalkOverworld}
+            isHealing={state.healCooldown > 0}
+            shouldAutoAdvance={canAutoAdvanceNow}
+            canAdvanceManually={state.currentRoute < 32 && routeKills >= 10}
+            playerPokemonId={player?.pokemonId || 4}
+            playerPokemonName={player?.name}
+            playerIsShiny={Boolean(player?.isShiny)}
+            collectedItemIndices={collectedWorldItems[state.currentRoute] || []}
+            initialTrainerPos={trainerPosRef.current}
+            onSaveTrainerPos={(pos) => {
+              trainerPosRef.current = pos;
+            }}
+            onStatusUpdate={(text, charge) => setOverworldStatus({ text, charge })}
+            onStepTaken={handleOverworldStep}
+            onTriggerEncounter={handleOverworldTriggerEncounter}
+            onCollectWorldItem={handleCollectWorldItem}
+            onAdvanceRoute={handleOverworldAdvanceRoute}
+            onInteractNpc={(npc) => {
+              playButtonSound();
+              if (npc.role === 'professor') {
+                dispatch(prev => ({
+                  ...prev,
+                  inventory: { ...prev.inventory, pokeBall: prev.inventory.pokeBall + 1 },
+                  logs: [`👨‍🔬 ${npc.name}: "${npc.dialogue}" (+1 PokéBola!)`, ...prev.logs].slice(0, 50)
+                }));
+                onShowToast(`👨‍🔬 ${npc.name}: "${npc.dialogue}" (+1 PokéBola de presente!)`, 'success');
+              } else if (npc.challengePokemonId) {
+                onShowToast(`⚡ ${npc.name}: "${npc.dialogue}"`, 'warn');
+                setTimeout(() => {
+                  handleOverworldTriggerEncounter(npc.challengePokemonId, false, npc.name);
+                }, 480);
+              } else {
+                onShowToast(`💬 ${npc.name}: "${npc.dialogue}"`, 'info');
+              }
+            }}
+            onPetPartner={() => {
+              const pName = player?.name || 'Seu Pokémon';
+              onShowToast(`❤️ ${pName} adorou o carinho e está super animado para explorar Kanto!`, 'success');
+            }}
+            onClickPokeCenter={() => {
+              if (state.healCooldown > 0) return;
+              playHealSound(state.party.length || 3);
+              dispatch(prev => ({
+                ...prev,
+                healCooldown: 4,
+                activePokemonIndex:
+                  prev.party[prev.activePokemonIndex]?.status === 'fainted' ? 0 : prev.activePokemonIndex,
+                party: prev.party.map(restorePokemonFull),
+                logs: ['🏥 Centro Pokémon: Restaurando HP e PP de toda a equipe!', ...prev.logs].slice(0, 50)
+              }));
+              onShowToast('🏥 Equipe curada no Centro Pokémon!', 'success');
+            }}
+            onClickPokeMart={() => {
+              playButtonSound();
+              onOpenShop?.();
+            }}
+          />
+        ) : is3D ? (
           <BattleStage3D
             routeNumber={state.currentRoute}
             routeType={currentRoute.type || 'route'}
@@ -1428,6 +1615,32 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
             )}
 
             <span className="text-zinc-700 text-[10px] select-none">|</span>
+
+            {/* Living Kanto Overworld vs Direct Battle Stadium Switcher */}
+            <div className="flex items-center gap-0.5 bg-zinc-900/90 border border-zinc-800 rounded-full p-0.5">
+              <button
+                onClick={() => toggleWorldExploreMode(true)}
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold cursor-pointer transition whitespace-nowrap ${
+                  worldExploreMode
+                    ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/70'
+                    : 'text-zinc-400 hover:text-emerald-200 hover:bg-zinc-800'
+                }`}
+                title="Mundo Vivo 3D: Treinador e Pokémon caminham pelo mapa, grama alta, rios e ginásios"
+              >
+                🗺️ Mundo
+              </button>
+              <button
+                onClick={() => toggleWorldExploreMode(false)}
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold cursor-pointer transition whitespace-nowrap ${
+                  !worldExploreMode
+                    ? 'bg-rose-500/30 text-rose-200 border border-rose-400/70'
+                    : 'text-zinc-400 hover:text-rose-200 hover:bg-zinc-800'
+                }`}
+                title="Arena Direta: Combates contínuos sem caminhada no mapa"
+              >
+                ⚔️ Arena
+              </button>
+            </div>
 
             {/* Direct 1-Tap 2D / 3D / 3D 2 Mode Switcher */}
             <div className="flex items-center gap-0.5 bg-zinc-900/90 border border-zinc-800 rounded-full p-0.5">
@@ -2083,8 +2296,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           </div>
         )}
 
-        {/* REDESIGNED POKÉMON CENTER INTERIOR & NURSE JOY BIO-RESTORATION POD */}
-        {state.healCooldown > 0 && (
+        {/* REDESIGNED POKÉMON CENTER INTERIOR & NURSE JOY BIO-RESTORATION POD (Arena Mode; in World Mode the Trainer heals right at the 3D Pokémon Center!) */}
+        {state.healCooldown > 0 && !isOverworldActive && (
           <PokemonCenterStation
             party={state.party}
             healCooldown={state.healCooldown}
@@ -2569,10 +2782,67 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
           </>
         )}
 
+        {/* Classic Pokémon Wild Encounter Transition Flash */}
+        {encounterFlash && (
+          <div className="absolute inset-0 z-50 pointer-events-none bg-white/80 animate-pulse" />
+        )}
+
+        {/* Living Overworld Explorer HUD Bar (Shown while Trainer & Partner Pokémon are walking in Kanto!) */}
+        {isOverworldActive && (
+          <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-25 pointer-events-auto max-w-[94%] w-fit">
+            <div className="hud-glass-panel border border-emerald-500/45 rounded-2xl px-3 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.75)] flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-xs">
+              <div className="flex flex-col min-w-[155px] sm:min-w-[205px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-emerald-200 truncate">
+                    {state.healCooldown > 0
+                      ? `🏥 Curando no Centro Pokémon (${state.healCooldown}s)...`
+                      : overworldStatus.text}
+                  </span>
+                  <span className="font-mono text-[9px] text-amber-300 font-bold shrink-0">
+                    {routeKills}/{killsRequired}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800 mt-1">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 via-lime-400 to-amber-300 transition-all duration-150"
+                    style={{ width: `${state.healCooldown > 0 ? 100 : overworldStatus.charge}%` }}
+                  />
+                </div>
+              </div>
+
+              <button
+                onClick={toggleAutoWalkOverworld}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold transition cursor-pointer active:scale-95 whitespace-nowrap ${
+                  autoWalkOverworld
+                    ? 'bg-emerald-600/30 border-emerald-400/70 text-emerald-200 hover:bg-emerald-600/45'
+                    : 'bg-amber-600/30 border-amber-400/70 text-amber-200 hover:bg-amber-600/45'
+                }`}
+                title="Alternar caminhada automática vs controle manual (WASD / Setas / Clique no mapa)"
+              >
+                {autoWalkOverworld ? '🚶 Auto-Andar ON' : '🎮 Manual (WASD)'}
+              </button>
+
+              <button
+                onClick={() => handleOverworldTriggerEncounter()}
+                disabled={state.healCooldown > 0}
+                className="px-2 py-1 rounded-lg bg-rose-600/35 hover:bg-rose-600/55 border border-rose-400/70 text-rose-100 text-[10px] font-extrabold transition cursor-pointer active:scale-95 disabled:opacity-40 whitespace-nowrap"
+                title="Iniciar batalha selvagem imediatamente na rota atual"
+              >
+                ⚔️ Batalhar Já
+              </button>
+
+              <span className="hidden lg:inline text-[9px] font-mono text-zinc-400 select-none">
+                WASD · Clique p/ andar · Arraste câmera
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* PLAYER SECTION (Bottom-Left Platform & Bottom-Right HUD) */}
         {player && (
           <>
-            {/* Player Sprite & Ground Platform (Tracks 3D Pedestal in 3D Mode!) */}
+            {/* Player Sprite & Ground Platform (Hidden during 3D Overworld Walk since your 3D GLB Partner walks right behind your Trainer!) */}
+            {!isOverworldActive && (
             <div
               className={
                 is3D
@@ -2697,6 +2967,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({ onShowToast, onOpenSta
                 </div>
               </div>
             </div>
+            )}
 
             {/* Player HUD Card (Top-Right in Fullscreen 3D Mode, or Bottom-Right in 2D Mode & Classic Mode) */}
             <div

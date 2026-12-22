@@ -688,7 +688,9 @@ export const INITIAL_STATE: GameState = {
     autoHeal: true,
     autoAdvanceRoute: false,
     autoAdvanceRequiresCaught: false,
-    autoAdvanceRequiresShiny: false
+    autoAdvanceRequiresShiny: false,
+    worldExploreMode: true,
+    autoWalkOverworld: true
   },
   pokedex: [4],
   caught: [4],
@@ -2138,13 +2140,178 @@ export const tickRealTimeTimers = (state: GameState): GameState => {
   };
 };
 
+let lastExploreHoldTimestamp = 0;
+
+export const spawnOverworldEncounter = (
+  state: GameState,
+  forcedPokemonId?: number,
+  forceShiny?: boolean,
+  trainerChallengeName?: string
+): GameState => {
+  lastExploreHoldTimestamp = 0;
+  if (state.enemy) return state;
+
+  const preSpawnAdv = tryAutoAdvanceRoute(state);
+  const activeState = preSpawnAdv.state;
+  const route = ROUTES[activeState.currentRoute] || ROUTES[1];
+
+  let newEnemy: PokemonInstance;
+  if (forcedPokemonId && POKEMON_DB[forcedPokemonId]) {
+    const tod = getRealTimeOfDay(activeState.settings.timeOfDayMode);
+    const todInfo = TIME_OF_DAY_DB[tod];
+    const weatherInfo = getWeatherInfo(activeState.currentWeather, activeState.currentRoute, tod);
+    const variance = Math.floor(Math.random() * 3) - 1;
+    const level = Math.max(1, route.recommendedLevel + variance);
+    const vipShinyMult = activeState.vipPass?.active ? 1.5 : 1.0;
+    const totalShinyMult =
+      weatherInfo.shinyMultiplier *
+      todInfo.shinyBonus *
+      (1 + (activeState.mastery?.shinyRank || 0) * 0.5) *
+      vipShinyMult;
+    newEnemy = generatePokemon(forcedPokemonId, level, Boolean(forceShiny), totalShinyMult);
+  } else {
+    newEnemy = spawnEnemy(
+      activeState.currentRoute,
+      activeState.currentWeather,
+      activeState.mastery?.shinyRank || 0,
+      activeState.settings.timeOfDayMode,
+      Boolean(activeState.vipPass?.active)
+    );
+  }
+
+  if (newEnemy.isShiny) {
+    playShinySparkleSound();
+  }
+  playPokemonCry(newEnemy.pokemonId, { pan: 0.32, volume: 0.2 });
+
+  const isGymOrRaid = route.type === 'gym' || route.type === 'raid';
+  return {
+    ...activeState,
+    enemy: newEnemy,
+    logs: [
+      newEnemy.isShiny
+        ? `✨ UM ${newEnemy.name.toUpperCase()} SHINY SELVAGEM SALTOU DA GRAMA ALTA! ✨`
+        : trainerChallengeName
+        ? `⚡ ${trainerChallengeName} lançou ${newEnemy.name} (Nv.${newEnemy.level}) para o duelo!`
+        : isGymOrRaid
+        ? `🏟️ Desafio na Arena: ${newEnemy.name} (Nv.${newEnemy.level}) entrou em combate!`
+        : `🌿 Um ${newEnemy.name} selvagem (Nv.${newEnemy.level}) surgiu na grama alta!`,
+      ...activeState.logs
+    ].slice(0, 50)
+  };
+};
+
+export const incrementOverworldEggSteps = (state: GameState, steps: number): GameState => {
+  if (!Array.isArray(state.eggs) || state.eggs.length === 0 || steps <= 0) {
+    return state;
+  }
+  const mastery = state.mastery || {
+    points: 0,
+    totalEarned: 0,
+    critRank: 0,
+    attackRank: 0,
+    lifestealRank: 0,
+    expRank: 0,
+    shinyRank: 0,
+    catchRank: 0,
+    goldRank: 0
+  };
+  const stepGain = steps * (1 + (mastery.hatchSpeedRank || mastery.hatcheryRank || 0));
+  const remainingEggs = [];
+  const nextParty = [...state.party];
+  const nextPc = [...state.pc];
+  const nextPokedex = new Set(state.pokedex);
+  const nextCaught = new Set(state.caught);
+  const nextShinyCaught = new Set(state.shinyCaught || []);
+  const newLogs: string[] = [];
+  let hatchedCount = 0;
+
+  for (const egg of state.eggs) {
+    const prevRem =
+      egg.stepsRemaining !== undefined
+        ? egg.stepsRemaining
+        : Math.max(0, egg.maxSteps - (egg.currentSteps || 0));
+    const nextRem = prevRem - stepGain;
+    if (nextRem <= 0) {
+      const pool = egg.possiblePokemonIds && egg.possiblePokemonIds.length > 0 ? egg.possiblePokemonIds : [egg.pokemonId || 133];
+      const chosenId = pool[Math.floor(Math.random() * pool.length)];
+      const pBonus = egg.prestigeBonus || 1;
+      const hatchedPok = generatePokemon(
+        chosenId,
+        5,
+        false,
+        (egg.shinyChanceMultiplier || 4) * (1 + (mastery.shinyRank || 0) * 0.5)
+      );
+      hatchedPok.isBred = true;
+      hatchedPok.prestigeLevel = pBonus;
+      const boosted = computePokemonStats(
+        hatchedPok.pokemonId,
+        hatchedPok.level,
+        hatchedPok.isShiny,
+        hatchedPok.nature,
+        hatchedPok.ivs,
+        pBonus,
+        true
+      );
+      hatchedPok.maxHp = boosted.maxHp;
+      hatchedPok.currentHp = boosted.maxHp;
+      hatchedPok.attack = boosted.attack;
+      hatchedPok.defense = boosted.defense;
+
+      if (nextParty.length < 6) {
+        nextParty.push(hatchedPok);
+      } else {
+        nextPc.push(hatchedPok);
+      }
+      nextPokedex.add(hatchedPok.pokemonId);
+      nextCaught.add(hatchedPok.pokemonId);
+      if (hatchedPok.isShiny) nextShinyCaught.add(hatchedPok.pokemonId);
+      hatchedCount++;
+      playEggHatchSound();
+      newLogs.unshift(
+        `🥚 Caminhando em Kanto, o Ovo de ${hatchedPok.name} chocou! Nasceu ${hatchedPok.isShiny ? '✨ SHINY ' : ''}${hatchedPok.name} (+${pBonus}⭐)!`
+      );
+    } else {
+      remainingEggs.push({
+        ...egg,
+        stepsRemaining: nextRem,
+        currentSteps: egg.maxSteps - nextRem
+      });
+    }
+  }
+
+  return {
+    ...state,
+    party: nextParty,
+    pc: nextPc,
+    pokedex: Array.from(nextPokedex),
+    caught: Array.from(nextCaught),
+    shinyCaught: Array.from(nextShinyCaught),
+    eggs: remainingEggs,
+    stats: hatchedCount > 0
+      ? {
+          totalKills: state.stats?.totalKills || 0,
+          totalCatches: state.stats?.totalCatches || 0,
+          totalShinies: (state.stats?.totalShinies || 0),
+          totalShinyCatches: state.stats?.totalShinyCatches || 0,
+          totalEggsHatched: (state.stats?.totalEggsHatched || 0) + hatchedCount,
+          eggsHatched: (state.stats?.eggsHatched || 0) + hatchedCount,
+          totalPrestiges: state.stats?.totalPrestiges || 0
+        }
+      : state.stats,
+    logs: newLogs.length > 0 ? [...newLogs, ...state.logs].slice(0, 50) : state.logs
+  };
+};
+
 export const processTick = (state: GameState): GameState => {
   if (state.healCooldown > 0) {
+    lastExploreHoldTimestamp = 0;
     return state;
   }
 
   const allFainted = state.party.every(p => p.status === 'fainted' || p.currentHp <= 0);
   if (allFainted) {
+    lastExploreHoldTimestamp = 0;
     if (state.settings.autoHeal !== false) {
       const healedParty = state.party.map(restorePokemonFull);
       return {
@@ -2180,30 +2347,27 @@ export const processTick = (state: GameState): GameState => {
   }
 
   if (!state.enemy) {
-    const preSpawnAdv = tryAutoAdvanceRoute(state);
-    const activeState = preSpawnAdv.state;
-    const newEnemy = spawnEnemy(
-      activeState.currentRoute,
-      activeState.currentWeather,
-      activeState.mastery?.shinyRank || 0,
-      activeState.settings.timeOfDayMode,
-      Boolean(activeState.vipPass?.active)
-    );
-    if (newEnemy.isShiny) {
-      playShinySparkleSound();
+    // In Living Kanto Overworld mode, let the 3D Trainer walk into tall grass / gym door to trigger encounters!
+    if (state.settings.worldExploreMode !== false) {
+      // If manual exploration is active (Auto-Walk OFF), never force-spawn encounters until trainer steps in grass
+      if (state.settings.autoWalkOverworld === false) {
+        return state;
+      }
+      const now = Date.now();
+      const isTabHidden = typeof document !== 'undefined' && document.hidden;
+      if (lastExploreHoldTimestamp === 0) {
+        lastExploreHoldTimestamp = now;
+        if (!isTabHidden) return state;
+      }
+      // Background-safe fallback: if tab is hidden or > 7.5s elapsed, auto-spawn so idle farming never stalls
+      if (!isTabHidden && now - lastExploreHoldTimestamp < 7500) {
+        return state;
+      }
     }
-    playPokemonCry(newEnemy.pokemonId, { pan: 0.32, volume: 0.2 });
-    return {
-      ...activeState,
-      enemy: newEnemy,
-      logs: [
-        newEnemy.isShiny
-          ? `✨ UM ${newEnemy.name.toUpperCase()} SHINY SELVAGEM APARECEU! ✨`
-          : `Um ${newEnemy.name} selvagem apareceu!`,
-        ...activeState.logs
-      ].slice(0, 50)
-    };
+    return spawnOverworldEncounter(state);
   }
+
+  lastExploreHoldTimestamp = 0;
 
   if (state.settings.battleMode === 'wait') {
     return state;

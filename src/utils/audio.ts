@@ -1726,3 +1726,138 @@ export const playAbilityTriggerSound = () => {
   });
 };
 
+let lastFootstepAt = 0;
+
+export const playFootstepSound = (
+  surface: 'grass' | 'road' | 'wood' | 'stone' | 'water' = 'road'
+) => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const nowMs = performance.now();
+  if (nowMs - lastFootstepAt < 240) return;
+  lastFootstepAt = nowMs;
+
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  if (surface === 'grass') {
+    playFilteredNoiseBurst({
+      bus: 'sfx',
+      startTime: now,
+      duration: 0.055,
+      peakGain: 0.018,
+      filterType: 'bandpass',
+      freqStart: 2200,
+      freqEnd: 1400,
+      q: 1.4
+    });
+  } else if (surface === 'wood') {
+    playShapedTone({
+      bus: 'sfx',
+      type: 'triangle',
+      freqStart: 195 + Math.random() * 25,
+      freqEnd: 95,
+      startTime: now,
+      duration: 0.055,
+      peakGain: 0.026,
+      filterFreq: 750
+    });
+  } else if (surface === 'water') {
+    playFilteredNoiseBurst({
+      bus: 'sfx',
+      startTime: now,
+      duration: 0.075,
+      peakGain: 0.022,
+      filterType: 'bandpass',
+      freqStart: 1450,
+      freqEnd: 780,
+      q: 1.2
+    });
+  } else {
+    playFilteredNoiseBurst({
+      bus: 'sfx',
+      startTime: now,
+      duration: 0.04,
+      peakGain: 0.015,
+      filterType: 'lowpass',
+      freqStart: surface === 'stone' ? 980 : 620,
+      freqEnd: 280
+    });
+  }
+};
+
+export const playGrassRustleSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  playFilteredNoiseBurst({
+    bus: 'sfx',
+    startTime: now,
+    duration: 0.13,
+    peakGain: 0.036,
+    filterType: 'bandpass',
+    freqStart: 2600,
+    freqEnd: 1200,
+    q: 1.6
+  });
+  playFilteredNoiseBurst({
+    bus: 'sfx',
+    startTime: now + 0.06,
+    duration: 0.1,
+    peakGain: 0.026,
+    filterType: 'bandpass',
+    freqStart: 3100,
+    freqEnd: 1700,
+    q: 1.9
+  });
+};
+
+export const playEncounterAlertSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  // Classic crisp "!" two-tone alert chime
+  playShapedTone({
+    bus: 'sfx',
+    type: 'triangle',
+    freqStart: 880,
+    freqEnd: 1318.51,
+    startTime: now,
+    duration: 0.09,
+    peakGain: 0.085,
+    filterFreq: 3600
+  });
+  playShapedTone({
+    bus: 'sfx',
+    type: 'sine',
+    freqStart: 1760,
+    freqEnd: 1760,
+    startTime: now + 0.08,
+    duration: 0.19,
+    peakGain: 0.075
+  });
+};
+
+export const playItemPickupSound = () => {
+  if (!soundEnabled || masterVolume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  [659.25, 880.0, 1318.51].forEach((freq, i) => {
+    playShapedTone({
+      bus: 'sfx',
+      type: 'triangle',
+      freqStart: freq,
+      startTime: now + i * 0.065,
+      duration: i === 2 ? 0.28 : 0.1,
+      peakGain: 0.068,
+      filterFreq: 3400
+    });
+  });
+};
+
