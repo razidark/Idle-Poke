@@ -141,6 +141,8 @@ function createTerrainCanvasTexture(map: OverworldZoneMap, routeId: number): THR
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
@@ -1098,16 +1100,23 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       if (built.healRing) healRings.push(built.healRing);
     }
 
-    // 7. Biome Props (Trees, Pines, Boulders, Crystals, Lamps, Flowers, Signs)
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: theme.groundInner3D, roughness: 0.78 });
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
+    // 7. Voxel-Art Biome Props (Stepped Voxel Trees, Pines, Rock Clusters, Crystals, Lamps, Flowers, Signs)
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: theme.groundInner3D, roughness: 0.78, flatShading: true });
+    const leafHighlightMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(theme.groundInner3D).lerp(new THREE.Color(0xa3e635), 0.25),
+      roughness: 0.75,
+      flatShading: true
+    });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9, flatShading: true });
+    const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.92, flatShading: true });
     const crystalMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x6366f1,
-      emissiveIntensity: 0.65,
-      roughness: 0.2
+      emissiveIntensity: 0.68,
+      roughness: 0.2,
+      flatShading: true
     });
     const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 });
     const lampBulbMat = new THREE.MeshStandardMaterial({
@@ -1116,11 +1125,16 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       emissiveIntensity: isDuskOrNight ? 1.4 : 0.15
     });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.9, 6);
-    const canopyGeo = new THREE.DodecahedronGeometry(0.68, 0);
-    const pineConeGeo = new THREE.ConeGeometry(0.62, 1.55, 6);
-    const rockGeo = new THREE.DodecahedronGeometry(0.58, 0);
-    const crystalGeo = new THREE.OctahedronGeometry(0.52, 0);
+    const voxTrunkGeo = new THREE.BoxGeometry(0.36, 0.92, 0.36);
+    const voxLeafBaseGeo = new THREE.BoxGeometry(1.18, 0.68, 1.18);
+    const voxLeafMidGeo = new THREE.BoxGeometry(0.86, 0.52, 0.86);
+    const voxLeafTopGeo = new THREE.BoxGeometry(0.48, 0.34, 0.48);
+    const voxPine1Geo = new THREE.BoxGeometry(1.24, 0.52, 1.24);
+    const voxPine2Geo = new THREE.BoxGeometry(0.92, 0.48, 0.92);
+    const voxPine3Geo = new THREE.BoxGeometry(0.56, 0.44, 0.56);
+    const voxRockBaseGeo = new THREE.BoxGeometry(0.95, 0.62, 0.9);
+    const voxRockTopGeo = new THREE.BoxGeometry(0.62, 0.42, 0.58);
+    const voxCrystalGeo = new THREE.BoxGeometry(0.38, 0.95, 0.38);
 
     let lampLightBudget = 0;
     for (const p of map.props) {
@@ -1130,40 +1144,62 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
         const g = new THREE.Group();
         g.position.set(pos.x, 0, pos.z);
         g.scale.setScalar(sc);
-        const tr = new THREE.Mesh(trunkGeo, trunkMat);
-        tr.position.y = 0.45;
+        const tr = new THREE.Mesh(voxTrunkGeo, trunkMat);
+        tr.position.y = 0.46;
         tr.castShadow = true;
-        const cap = new THREE.Mesh(canopyGeo, leafMat);
-        cap.position.y = 1.25;
-        cap.castShadow = true;
-        g.add(tr, cap);
+        const l1 = new THREE.Mesh(voxLeafBaseGeo, leafMat);
+        l1.position.y = 1.18;
+        l1.castShadow = true;
+        l1.receiveShadow = true;
+        const l2 = new THREE.Mesh(voxLeafMidGeo, leafHighlightMat);
+        l2.position.y = 1.66;
+        l2.castShadow = true;
+        const l3 = new THREE.Mesh(voxLeafTopGeo, leafHighlightMat);
+        l3.position.y = 2.02;
+        g.add(tr, l1, l2, l3);
         scene.add(g);
       } else if (p.kind === 'pine') {
         const g = new THREE.Group();
         g.position.set(pos.x, 0, pos.z);
         g.scale.setScalar(sc);
-        const tr = new THREE.Mesh(trunkGeo, trunkMat);
+        const tr = new THREE.Mesh(voxTrunkGeo, trunkMat);
         tr.position.y = 0.42;
-        const c1 = new THREE.Mesh(pineConeGeo, pineMat);
-        c1.position.y = 1.35;
+        const c1 = new THREE.Mesh(voxPine1Geo, pineMat);
+        c1.position.y = 1.05;
         c1.castShadow = true;
-        const c2 = new THREE.Mesh(pineConeGeo, leafMat);
-        c2.scale.setScalar(0.72);
-        c2.position.y = 2.05;
+        const c2 = new THREE.Mesh(voxPine2Geo, leafMat);
+        c2.position.y = 1.5;
         c2.castShadow = true;
-        g.add(tr, c1, c2);
+        const c3 = new THREE.Mesh(voxPine3Geo, leafHighlightMat);
+        c3.position.y = 1.92;
+        c3.castShadow = true;
+        g.add(tr, c1, c2, c3);
         scene.add(g);
       } else if (p.kind === 'boulder') {
-        const m = new THREE.Mesh(rockGeo, rockMat);
-        m.position.set(pos.x, 0.42 * sc, pos.z);
-        m.scale.set(sc * 1.1, sc * 0.85, sc);
-        m.castShadow = true;
-        scene.add(m);
+        const g = new THREE.Group();
+        g.position.set(pos.x, 0, pos.z);
+        g.scale.setScalar(sc);
+        const r1 = new THREE.Mesh(voxRockBaseGeo, rockMat);
+        r1.position.y = 0.31;
+        r1.castShadow = true;
+        const r2 = new THREE.Mesh(voxRockTopGeo, rockDarkMat);
+        r2.position.set(0.08, 0.72, -0.06);
+        r2.castShadow = true;
+        g.add(r1, r2);
+        scene.add(g);
       } else if (p.kind === 'crystal') {
-        const m = new THREE.Mesh(crystalGeo, crystalMat);
-        m.position.set(pos.x, 0.65 * sc, pos.z);
-        m.scale.set(sc * 0.75, sc * 1.5, sc * 0.75);
-        scene.add(m);
+        const g = new THREE.Group();
+        g.position.set(pos.x, 0, pos.z);
+        g.scale.setScalar(sc);
+        const m1 = new THREE.Mesh(voxCrystalGeo, crystalMat);
+        m1.position.y = 0.48;
+        m1.rotation.z = 0.14;
+        const m2 = new THREE.Mesh(voxCrystalGeo, crystalMat);
+        m2.scale.set(0.65, 0.68, 0.65);
+        m2.position.set(0.24, 0.32, 0.14);
+        m2.rotation.z = -0.24;
+        g.add(m1, m2);
+        scene.add(g);
       } else if (p.kind === 'lamp' || p.kind === 'coil' || p.kind === 'pillar') {
         const g = new THREE.Group();
         g.position.set(pos.x, 0, pos.z);
@@ -1183,10 +1219,10 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
       } else if (p.kind === 'flower') {
         const fCol = (p.tx + p.tz) % 2 === 0 ? 0xfacc15 : 0xf472b6;
         const fl = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.14, 0),
-          new THREE.MeshStandardMaterial({ color: fCol, emissive: fCol, emissiveIntensity: 0.2 })
+          new THREE.BoxGeometry(0.18, 0.14, 0.18),
+          new THREE.MeshStandardMaterial({ color: fCol, emissive: fCol, emissiveIntensity: 0.25 })
         );
-        fl.position.set(pos.x, 0.14, pos.z);
+        fl.position.set(pos.x, 0.12, pos.z);
         scene.add(fl);
       } else if (p.kind === 'sign') {
         const sg = new THREE.Group();
@@ -1346,6 +1382,31 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
     }
     let lightningTimer = 4.5 + Math.random() * 6;
     const baseSunIntensity = sunLight.intensity;
+
+    // 7E. Drifting 3D Voxel Clouds Overhead (outdoors only)
+    const voxelClouds: { group: THREE.Group; speed: number }[] = [];
+    if (!theme.isIndoor) {
+      const cloudColor = isNight ? 0x334155 : timeOfDay === 'dusk' ? 0xfdba74 : 0xf8fafc;
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: cloudColor,
+        roughness: 0.95,
+        transparent: true,
+        opacity: 0.85,
+        flatShading: true
+      });
+      for (let i = 0; i < 6; i++) {
+        const cg = new THREE.Group();
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 1.8), cloudMat);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.65, 1.5), cloudMat);
+        b2.position.set(0.4, 0.52, 0);
+        const b3 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.2), cloudMat);
+        b3.position.set(-0.85, 0.36, 0.15);
+        cg.add(b1, b2, b3);
+        cg.position.set(-18 + i * 7.2, 11.8 + (i % 3) * 1.4, -14 + (i % 2) * 12);
+        scene.add(cg);
+        voxelClouds.push({ group: cg, speed: 0.32 + (i % 3) * 0.14 });
+      }
+    }
 
     // 8. Gleaming 3D Overworld Item PokéBalls (clickable & auto-collectable!)
     const itemBallMeshes: { idx: number; group: THREE.Group; spot: { tx: number; tz: number } }[] = [];
@@ -1945,6 +2006,12 @@ export const OverworldStage3D: React.FC<OverworldStage3DProps> = ({
           const glowScale = 0.7 + Math.sin(elapsed * 4.5 + c.phase) * 0.45;
           c.mesh.scale.setScalar(glowScale);
         }
+      }
+
+      // Animate Drifting 3D Voxel Clouds
+      for (const vc of voxelClouds) {
+        vc.group.position.x += vc.speed * delta;
+        if (vc.group.position.x > 24) vc.group.position.x = -24;
       }
 
       // Animate Chimney Smoke Puffs
